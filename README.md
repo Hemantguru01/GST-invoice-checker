@@ -4,7 +4,7 @@ An AI-assisted validation tool for Indian GST invoices. Upload a PDF or image in
 
 > **Disclaimer.** This is an assistance tool, not a substitute for review by a qualified GST practitioner or chartered accountant. A `VALID` result means *all automated checks passed*. It does **not** certify that an invoice is GST-compliant or approved for filing. GST rates come from a local sample dataset that is **not legally authoritative**.
 
-> **Project status.** The checks in this repository are deterministic and run on synthetic test data. **No GST rate, exemption, nil-rated treatment, reverse-charge category or special GSTIN type is verified.** Every one of the 22 sample rate rows is `unverified`, and the reverse-charge and special-GSTIN files ship empty, so every rate check ends in manual review. The Phase 3E research plan and the Phase 3F data-model design are **unapproved research and design drafts**. They are **excluded from this release**. They are not implemented, no CA has signed them off, and nothing in them is legal advice or approved data. This project has not been deployed. The Docker image and the CI workflow are provided but have **not** been shown to pass here; run them yourself before relying on them.
+> **Project status.** The checks in this repository are deterministic and run on synthetic test data. **No GST rate, exemption, nil-rated treatment, reverse-charge category or special GSTIN type is verified.** Every one of the 22 sample rate rows is `unverified`, and the reverse-charge and special-GSTIN files ship empty, so every rate check ends in manual review. The Phase 3E research plan and the Phase 3F data-model design are **unapproved research and design drafts**. They are **excluded from this release**. They are not implemented, no CA has signed them off, and nothing in them is legal advice or approved data. This project has not been deployed. The CI workflow, which also builds and smoke-tests the Docker image, first passed on GitHub on 16 December 2026; see [the latest runs](https://github.com/Hemantguru01/GST-invoice-checker/actions) for the current state. A passing build shows that the software works as tested, not that any GST rate or rule is verified.
 
 ---
 
@@ -340,7 +340,7 @@ ruff format --check .                    # formatting (drop --check to apply)
 mypy                                     # type check app/, frontend/ and scripts/
 ```
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of these on every push to `main` and every pull request, then builds the Docker image and smoke-tests it. It fails if coverage drops below the baseline in `pyproject.toml`. The workflow is defined but **has not been run on GitHub yet, and the Docker build has not been verified**; do not read it as a passing build.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of these on every push to `main` and every pull request, then builds the Docker image and smoke-tests it. It fails if coverage drops below the baseline in `pyproject.toml`. It first passed on 16 December 2026 ([runs](https://github.com/Hemantguru01/GST-invoice-checker/actions)). The smoke test checks that the API container starts, refuses requests without a key and reads a scanned sample with OCR, and that the dashboard container starts. It does not test the two containers working together.
 
 The suite has 474 tests and runs in about one minute, including real OCR on rendered invoice images. It covers:
 
@@ -448,7 +448,7 @@ STEP 5 - Final validation report
 
 ### Before any public deployment
 
-This project has been run and tested locally only. It has **not** been deployed or load-tested, and these protections are not a substitute for a security review. At minimum:
+This project has been run and tested only on a local machine and in CI. It has **not** been deployed or load-tested, and these protections are not a substitute for a security review. At minimum:
 
 1. Set `ENVIRONMENT=production` and a long random `API_KEY` (at least 32 characters; shorter keys are refused at start-up), and pass the key to the Streamlit app.
 2. Put the API behind a TLS-terminating reverse proxy. Do not expose uvicorn directly.
