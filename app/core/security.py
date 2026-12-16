@@ -7,9 +7,11 @@ acceptable while it is bound to 127.0.0.1. ENVIRONMENT=production refuses to sta
 from __future__ import annotations
 
 import hmac
+import json
 import threading
 import time
 from collections import defaultdict, deque
+from contextlib import suppress
 
 from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader
@@ -21,8 +23,7 @@ from app.core.exceptions import AuthenticationRequiredError, RateLimitedError
 _api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
-def require_api_key(api_key: str | None = Depends(_api_key_header),
-                    settings: Settings = Depends(get_settings)) -> None:
+def require_api_key(api_key: str | None = Depends(_api_key_header), settings: Settings = Depends(get_settings)) -> None:
     expected = settings.api_key.get_secret_value() if settings.api_key else ""
     if not expected:
         return  # development mode: no key configured
@@ -63,53 +64,81 @@ def limit_expensive_requests(request: Request, settings: Settings = Depends(get_
     rate_limiter.check(client, settings.rate_limit_per_minute)
 
 
-class BodySizeLimitMiddleware:
-    """Rejects request bodies above the limit before they are buffered, including chunked uploads."""
+# Every body except a file upload is a small JSON document.
+MAX_JSON_BODY_BYTES = 2 * 1024 * 1024
+_UPLOAD_PATH = "/invoices/upload"
 
-    def __init__(self, app: ASGIApp, max_bytes: int, file_limit_mb: float) -> None:
+
+class BodySizeLimitMiddleware:
+    """Rejects request bodies above the limit before they are buffered, including chunked ones.
+
+    The upload endpoint allows a whole invoice file; every other request gets the JSON limit."""
+
+    def __init__(
+        self, app: ASGIApp, max_bytes: int, file_limit_mb: float, max_json_bytes: int = MAX_JSON_BODY_BYTES
+    ) -> None:
         self.app = app
         self.max_bytes = max_bytes
         self.file_limit_mb = file_limit_mb
+        self.max_json_bytes = max_json_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        if scope["path"].rstrip("/").endswith(_UPLOAD_PATH):
+            limit, code = self.max_bytes, "file_too_large"
+            detail = f"The upload exceeds the {self.file_limit_mb:g} MB file size limit."
+        else:
+            limit, code = self.max_json_bytes, "request_too_large"
+            detail = f"The request body exceeds the {self.max_json_bytes / (1024 * 1024):g} MB limit."
         headers = dict(scope.get("headers") or [])
         length = headers.get(b"content-length")
-        if length is not None and length.isdigit() and int(length) > self.max_bytes:
-            await _reject(send, self.file_limit_mb)
+        if length is not None and length.isdigit() and int(length) > limit:
+            await _reject(send, code, detail)
             return
 
         received = 0
         too_large = False
+        started = False
 
         async def limited_receive() -> Message:
             nonlocal received, too_large
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_bytes:
+                if received > limit:
                     too_large = True
                     raise _BodyTooLarge
             return message
 
-        try:
-            await self.app(scope, limited_receive, send)
-        except _BodyTooLarge:
-            if too_large:
-                await _reject(send, self.file_limit_mb)
+        async def guarded_send(message: Message) -> None:
+            nonlocal started
+            # FastAPI turns a failed body read into its own 400; that reply is replaced by the 413 below.
+            if too_large and not started:
+                return
+            started = True
+            await send(message)
+
+        with suppress(_BodyTooLarge):
+            await self.app(scope, limited_receive, guarded_send)
+        if too_large and not started:
+            await _reject(send, code, detail)
 
 
 class _BodyTooLarge(Exception):
     pass
 
 
-async def _reject(send: Send, file_limit_mb: float) -> None:
-    body = (b'{"error":"file_too_large","detail":"The upload exceeds the '
-            + f"{file_limit_mb:g}".encode() + b' MB file size limit."}')
-    await send({"type": "http.response.start", "status": 413,
-                "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+async def _reject(send: Send, code: str, detail: str) -> None:
+    body = json.dumps({"error": code, "detail": detail}, separators=(",", ":")).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+        }
+    )
     await send({"type": "http.response.body", "body": body})
 
 

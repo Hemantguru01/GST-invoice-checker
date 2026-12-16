@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from app.agent.llm_client import LLMClient
 from app.agent.prompts import EXPLAIN_SCHEMA, EXPLAIN_SYSTEM
@@ -57,22 +57,30 @@ STANDING_MANUAL_ITEMS = [
 def gstin_registration_status(extraction: ExtractionResult) -> dict[str, str]:
     """Registration status per GSTIN. Never 'active': no authorised live source is integrated."""
     inv = extraction.invoice
-    return {party: f"{gstin}: {REGISTRATION_NOT_VERIFIED}"
-            for party, gstin in (("supplier", inv.supplier_gstin), ("recipient", inv.recipient_gstin)) if gstin}
+    return {
+        party: f"{gstin}: {REGISTRATION_NOT_VERIFIED}"
+        for party, gstin in (("supplier", inv.supplier_gstin), ("recipient", inv.recipient_gstin))
+        if gstin
+    }
 
 
 def standing_reminders(extraction: ExtractionResult) -> list[str]:
     inv = extraction.invoice
-    items = [f"{party.capitalize()} GSTIN {gstin}: registration and active status NOT verified (no authorised "
-             "live source). Confirm it is active, not cancelled or suspended, with 'Search Taxpayer' on the "
-             "GST portal."
-             for party, gstin in (("supplier", inv.supplier_gstin), ("recipient", inv.recipient_gstin)) if gstin]
+    items = [
+        f"{party.capitalize()} GSTIN {gstin}: registration and active status NOT verified (no authorised "
+        "live source). Confirm it is active, not cancelled or suspended, with 'Search Taxpayer' on the "
+        "GST portal."
+        for party, gstin in (("supplier", inv.supplier_gstin), ("recipient", inv.recipient_gstin))
+        if gstin
+    ]
     if not items:
         items.append("Confirm the supplier's GSTIN and its registration status on the GST portal.")
     items.extend(STANDING_MANUAL_ITEMS)
     if extraction.ocr_used:
-        items.append(f"Values were read by OCR ({extraction.method_label}). Compare GSTINs, dates and "
-                     "amounts with the original document before relying on them.")
+        items.append(
+            f"Values were read by OCR ({extraction.method_label}). Compare GSTINs, dates and "
+            "amounts with the original document before relying on them."
+        )
     return items
 
 
@@ -97,22 +105,40 @@ class InvoiceCheckerAgent:
         self.hsn_reference = hsn_reference
         self.llm = llm
 
-    def run(self, invoice_id: str, extraction: ExtractionResult, *, original_filename: str | None = None,
-            use_llm: bool = True, today: date | None = None,
-            duplicates: list[DuplicateCandidate] | None = None) -> ValidationReport:
+    def run(
+        self,
+        invoice_id: str,
+        extraction: ExtractionResult,
+        *,
+        original_filename: str | None = None,
+        use_llm: bool = True,
+        today: date | None = None,
+        duplicates: list[DuplicateCandidate] | None = None,
+    ) -> ValidationReport:
         trace: list[AgentStep] = []
         inv = extraction.invoice
-        present = sum(1 for f in ("supplier_gstin", "invoice_number", "invoice_date", "total_invoice_value")
-                      if getattr(inv, f) is not None)
-        trace.append(AgentStep(step="1. Receive invoice data",
-                               detail=f"Extraction status '{extraction.status.value}' via {extraction.method}; "
-                                      f"{len(inv.line_items)} line item(s); {len(extraction.missing_fields)} "
-                                      f"field(s) missing; {present}/4 key fields present."))
+        present = sum(
+            1
+            for f in ("supplier_gstin", "invoice_number", "invoice_date", "total_invoice_value")
+            if getattr(inv, f) is not None
+        )
+        trace.append(
+            AgentStep(
+                step="1. Receive invoice data",
+                detail=f"Extraction status '{extraction.status.value}' via {extraction.method}; "
+                f"{len(inv.line_items)} line item(s); {len(extraction.missing_fields)} "
+                f"field(s) missing; {present}/4 key fields present.",
+            )
+        )
 
         result = self.engine.run(extraction, today=today, duplicates=duplicates)
         checks = result.checks
-        trace.append(AgentStep(step="2. Run deterministic rules",
-                               detail=f"{len(checks)} checks executed (GSTIN, HSN/SAC, rates, calculations, fields)."))
+        trace.append(
+            AgentStep(
+                step="2. Run deterministic rules",
+                detail=f"{len(checks)} checks executed (GSTIN, HSN/SAC, rates, calculations, fields).",
+            )
+        )
 
         issues = [c for c in checks if c.status is not CheckStatus.PASS]
         summary = result.summary
@@ -121,15 +147,19 @@ class InvoiceCheckerAgent:
         reminders = standing_reminders(extraction)
         summary.standing_reminders = len(reminders)
         summary.manual_verification_total = len(findings) + len(reminders)
-        trace.append(AgentStep(step="3. Collect findings",
-                               detail=f"{summary.errors} error(s), {summary.warnings} warning(s), "
-                                      f"{summary.manual_review} automated manual-review finding(s), "
-                                      f"{summary.standing_reminders} standing verification reminder(s), "
-                                      f"{summary.passed} passed."))
+        trace.append(
+            AgentStep(
+                step="3. Collect findings",
+                detail=f"{summary.errors} error(s), {summary.warnings} warning(s), "
+                f"{summary.manual_review} automated manual-review finding(s), "
+                f"{summary.standing_reminders} standing verification reminder(s), "
+                f"{summary.passed} passed.",
+            )
+        )
 
-        overall_explanation = self._overall_explanation(result.overall_status, summary.errors,
-                                                         summary.warnings, summary.manual_review,
-                                                         summary.standing_reminders)
+        overall_explanation = self._overall_explanation(
+            result.overall_status, summary.errors, summary.warnings, summary.manual_review, summary.standing_reminders
+        )
         llm_used, llm_note = False, None
         if self.llm is None:
             mode = "Rule-based fallback: no Claude API key configured"
@@ -140,8 +170,11 @@ class InvoiceCheckerAgent:
         if not issues:
             trace.append(AgentStep(step="4. Explain findings", detail="No issues to explain."))
         elif self.llm is None or not use_llm:
-            llm_note = ("LLM not configured (no ANTHROPIC_API_KEY); explanations come from the rule engine."
-                        if self.llm is None else "LLM disabled for this request; rule-based explanations used.")
+            llm_note = (
+                "LLM not configured (no ANTHROPIC_API_KEY); explanations come from the rule engine."
+                if self.llm is None
+                else "LLM disabled for this request; rule-based explanations used."
+            )
             trace.append(AgentStep(step="4. Explain findings", detail=llm_note))
         else:
             try:
@@ -149,11 +182,16 @@ class InvoiceCheckerAgent:
                 llm_used = accepted > 0 or ai_summary is not None
                 if ai_summary:
                     overall_explanation = f"{overall_explanation} {ai_summary}"
-                llm_note = (f"LLM explanations accepted for {accepted} finding(s); {rejected} rejected "
-                            "by guardrails and replaced with rule-based text.")
-                mode = (f"Claude ({getattr(self.llm, 'model', 'LLM')}): plain-language explanations only; "
-                        "statuses from the rule engine" if llm_used
-                        else "Rule-based fallback: all Claude explanations were rejected by guardrails")
+                llm_note = (
+                    f"LLM explanations accepted for {accepted} finding(s); {rejected} rejected "
+                    "by guardrails and replaced with rule-based text."
+                )
+                mode = (
+                    f"Claude ({getattr(self.llm, 'model', 'LLM')}): plain-language explanations only; "
+                    "statuses from the rule engine"
+                    if llm_used
+                    else "Rule-based fallback: all Claude explanations were rejected by guardrails"
+                )
             except LLMError as exc:
                 llm_note = f"LLM unavailable ({exc}); rule-based explanations used."
                 mode = "Rule-based fallback: Claude call failed"
@@ -163,13 +201,14 @@ class InvoiceCheckerAgent:
         for check in issues:
             check.explanation = check.explanation or check.message
             check.suggestion = check.suggestion or "Review this item against the original invoice."
-        trace.append(AgentStep(step="5. Suggest corrections",
-                               detail=f"Suggestions attached to {len(issues)} finding(s)."))
+        trace.append(
+            AgentStep(step="5. Suggest corrections", detail=f"Suggestions attached to {len(issues)} finding(s).")
+        )
 
         report = ValidationReport(
             invoice_id=invoice_id,
             original_filename=original_filename,
-            generated_at=datetime.now(timezone.utc),
+            generated_at=datetime.now(UTC),
             overall_status=result.overall_status,
             summary=summary,
             overall_explanation=overall_explanation,
@@ -187,35 +226,49 @@ class InvoiceCheckerAgent:
             explanation_mode=mode,
             agent_trace=trace,
         )
-        report.agent_trace.append(AgentStep(step="6. Build report",
-                                            detail=f"Overall status: {report.overall_status.value}."))
+        report.agent_trace.append(
+            AgentStep(step="6. Build report", detail=f"Overall status: {report.overall_status.value}.")
+        )
         return report
 
     @staticmethod
-    def _overall_explanation(status: OverallStatus, errors: int, warnings: int, manual: int,
-                             standing: int) -> str:
+    def _overall_explanation(status: OverallStatus, errors: int, warnings: int, manual: int, standing: int) -> str:
         if status is OverallStatus.VALID:
-            return (f"All automated checks passed. This does not certify GST compliance: {standing} standing "
-                    "verification reminders still need a person, including GSTIN registration status.")
+            return (
+                f"All automated checks passed. This does not certify GST compliance: {standing} standing "
+                "verification reminders still need a person, including GSTIN registration status."
+            )
         if status is OverallStatus.INVALID:
-            return (f"The invoice has {errors} error(s) that should be corrected before it is relied on "
-                    f"for input tax credit, plus {warnings} warning(s). {manual} automated finding(s) need "
-                    f"manual review, and {standing} standing verification reminders apply.")
-        return (f"No definite errors were found, but {warnings} warning(s) and {manual} automated finding(s) "
-                f"need manual review, in addition to {standing} standing verification reminders.")
+            return (
+                f"The invoice has {errors} error(s) that should be corrected before it is relied on "
+                f"for input tax credit, plus {warnings} warning(s). {manual} automated finding(s) need "
+                f"manual review, and {standing} standing verification reminders apply."
+            )
+        return (
+            f"No definite errors were found, but {warnings} warning(s) and {manual} automated finding(s) "
+            f"need manual review, in addition to {standing} standing verification reminders."
+        )
 
     def _llm_explain(self, issues: list[ValidationCheck], status: OverallStatus) -> tuple[int, int, str | None]:
         assert self.llm is not None
         findings = [
             {
-                "check_id": c.check_id, "name": c.name, "status": c.status.value,
-                "severity": c.severity.value, "finding": c.message, "expected": c.expected,
-                "actual": c.actual, "rule_explanation": c.explanation, "rule_suggestion": c.suggestion,
+                "check_id": c.check_id,
+                "name": c.name,
+                "status": c.status.value,
+                "severity": c.severity.value,
+                "finding": c.message,
+                "expected": c.expected,
+                "actual": c.actual,
+                "rule_explanation": c.explanation,
+                "rule_suggestion": c.suggestion,
             }
             for c in issues
         ]
-        user = (f"Overall status decided by the rule engine: {status.value}.\n"
-                f"Findings (JSON):\n{json.dumps(findings, ensure_ascii=False, indent=1)}")
+        user = (
+            f"Overall status decided by the rule engine: {status.value}.\n"
+            f"Findings (JSON):\n{json.dumps(findings, ensure_ascii=False, indent=1)}"
+        )
         data = self.llm.complete_json(EXPLAIN_SYSTEM, user, EXPLAIN_SCHEMA)
 
         by_id = {c.check_id: c for c in issues}
@@ -226,8 +279,9 @@ class InvoiceCheckerAgent:
             check = by_id.get(str(item.get("check_id")))
             if check is None:
                 continue  # unknown IDs are ignored: the LLM cannot add findings
-            context = " ".join(filter(None, [check.message, check.expected, check.actual,
-                                             check.explanation, check.suggestion]))
+            context = " ".join(
+                filter(None, [check.message, check.expected, check.actual, check.explanation, check.suggestion])
+            )
             explanation = str(item.get("explanation", ""))
             suggestion = str(item.get("suggestion", ""))
             if guard_text(explanation, context) and guard_text(suggestion, context):

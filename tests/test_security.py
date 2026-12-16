@@ -1,6 +1,6 @@
 """API protections: authentication, rate limiting, body-size limit, headers, retention and deletion."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -15,6 +15,8 @@ from app.main import app
 from app.utils.sample_invoice import render_pdf, valid_intra_state
 
 KEY = "test-key-not-a-real-secret"
+# Production needs at least 32 characters (MIN_PRODUCTION_API_KEY_LENGTH). Synthetic, not a real secret.
+PRODUCTION_KEY = "synthetic-production-key-0123456789-abcdef"
 
 
 def _client(service, settings: Settings | None = None) -> TestClient:
@@ -31,8 +33,11 @@ def _clear_overrides():
 
 
 def _upload(client, headers=None):
-    return client.post("/invoices/upload", headers=headers or {},
-                       files={"file": ("v.pdf", render_pdf(valid_intra_state()), "application/pdf")})
+    return client.post(
+        "/invoices/upload",
+        headers=headers or {},
+        files={"file": ("v.pdf", render_pdf(valid_intra_state()), "application/pdf")},
+    )
 
 
 def test_api_key_is_enforced_when_configured(make_service):
@@ -63,7 +68,7 @@ def test_production_refuses_to_start_without_api_key(monkeypatch):
 
 
 def test_production_hides_interactive_docs(monkeypatch, make_service):
-    settings = Settings(_env_file=None, environment="production", api_key=SecretStr(KEY))
+    settings = Settings(_env_file=None, environment="production", api_key=SecretStr(PRODUCTION_KEY))
     monkeypatch.setattr(main_module, "get_settings", lambda: settings)
     prod_app = main_module.create_app()
     service = make_service()
@@ -86,8 +91,9 @@ def test_rate_limit_on_expensive_endpoints(make_service):
 
 def test_oversized_body_is_rejected_before_buffering(make_service):
     with _client(make_service()) as client:
-        res = client.post("/invoices/upload",
-                          files={"file": ("big.pdf", b"%PDF-1.4" + b"0" * (12 * 1024 * 1024), "application/pdf")})
+        res = client.post(
+            "/invoices/upload", files={"file": ("big.pdf", b"%PDF-1.4" + b"0" * (12 * 1024 * 1024), "application/pdf")}
+        )
     assert res.status_code == 413
     assert res.json() == {"error": "file_too_large", "detail": "The upload exceeds the 10 MB file size limit."}
 
@@ -132,8 +138,8 @@ def test_retention_purges_old_invoices(make_service):
     service = make_service(retention_days=7)
     invoice_id, _, _ = service.upload("v.pdf", render_pdf(valid_intra_state()))
     stored = Path(service.get(invoice_id).stored_path)
-    assert service.purge_expired(now=datetime.now(timezone.utc) + timedelta(days=1)) == 0
-    assert service.purge_expired(now=datetime.now(timezone.utc) + timedelta(days=8)) == 1
+    assert service.purge_expired(now=datetime.now(UTC) + timedelta(days=1)) == 0
+    assert service.purge_expired(now=datetime.now(UTC) + timedelta(days=8)) == 1
     assert not stored.exists()
     assert service.history() == []
 
@@ -141,4 +147,4 @@ def test_retention_purges_old_invoices(make_service):
 def test_retention_zero_keeps_invoices(make_service):
     service = make_service(retention_days=0)
     service.upload("v.pdf", render_pdf(valid_intra_state()))
-    assert service.purge_expired(now=datetime.now(timezone.utc) + timedelta(days=3650)) == 0
+    assert service.purge_expired(now=datetime.now(UTC) + timedelta(days=3650)) == 0

@@ -15,7 +15,7 @@ from app.models.invoice import ExtractionResult, ExtractionStatus, InvoiceData, 
 from app.services.extraction_service import ExtractionService, missing_fields
 from app.services.file_service import FileStore
 from app.services.invoice_service import InvoiceService
-from app.services.reference_data import get_hsn_reference, get_state_codes
+from app.services.reference_data import get_state_codes, load_hsn_reference
 from app.services.storage import InvoiceRepository
 from app.utils.sample_invoice import RECIPIENT_GJ, RECIPIENT_KA, SUPPLIER_KA, SUPPLIER_MH
 from app.validators.engine import RuleEngine
@@ -35,7 +35,9 @@ def _reset_rate_limiter():
 
 @pytest.fixture(scope="session")
 def hsn_ref():
-    return get_hsn_reference()
+    # Synthetic TEST-ONLY copy of the sample rates in which the former high-confidence entries are marked
+    # verified, so the PASS / FAIL rate logic can be tested. The production file has no verified entries.
+    return load_hsn_reference(Path(__file__).parent / "fixtures" / "hsn_sac_rates.test.json", allow_test_only=True)
 
 
 @pytest.fixture(scope="session")
@@ -59,10 +61,22 @@ def intra_state_invoice(**overrides: Any) -> InvoiceData:
         place_of_supply="29-Karnataka",
         place_of_supply_code="29",
         line_items=[
-            LineItem(description="Laptop", hsn_sac="8471", quantity=D("2"), unit_price=D("45000"),
-                     taxable_value=D("90000"), gst_rate=D("18")),
-            LineItem(description="Software development", hsn_sac="998314", quantity=D("40"),
-                     unit_price=D("1500"), taxable_value=D("60000"), gst_rate=D("18")),
+            LineItem(
+                description="Laptop",
+                hsn_sac="8471",
+                quantity=D("2"),
+                unit_price=D("45000"),
+                taxable_value=D("90000"),
+                gst_rate=D("18"),
+            ),
+            LineItem(
+                description="Software development",
+                hsn_sac="998314",
+                quantity=D("40"),
+                unit_price=D("1500"),
+                taxable_value=D("60000"),
+                gst_rate=D("18"),
+            ),
         ],
         taxable_value=D("150000"),
         cgst=D("13500"),
@@ -83,8 +97,14 @@ def inter_state_invoice(**overrides: Any) -> InvoiceData:
         place_of_supply="24-Gujarat",
         place_of_supply_code="24",
         line_items=[
-            LineItem(description="Laser printer", hsn_sac="8443", quantity=D("3"), unit_price=D("12500"),
-                     taxable_value=D("37500"), gst_rate=D("18")),
+            LineItem(
+                description="Laser printer",
+                hsn_sac="8443",
+                quantity=D("3"),
+                unit_price=D("12500"),
+                taxable_value=D("37500"),
+                gst_rate=D("18"),
+            ),
         ],
         taxable_value=D("37500"),
         igst=D("6750"),
@@ -94,8 +114,13 @@ def inter_state_invoice(**overrides: Any) -> InvoiceData:
 
 
 def as_extraction(invoice: InvoiceData, **kwargs: Any) -> ExtractionResult:
-    return ExtractionResult(status=kwargs.pop("status", ExtractionStatus.SUCCESS), method="pdf_text",
-                            invoice=invoice, missing_fields=missing_fields(invoice), **kwargs)
+    return ExtractionResult(
+        status=kwargs.pop("status", ExtractionStatus.SUCCESS),
+        method="pdf_text",
+        invoice=invoice,
+        missing_fields=missing_fields(invoice),
+        **kwargs,
+    )
 
 
 def checks_by_id(result) -> dict[str, Any]:
@@ -119,7 +144,8 @@ def make_service(tmp_path: Path, hsn_ref, state_codes):
         settings.ensure_directories()
         extractor = ExtractionService(ocr_engine, llm, state_codes)
         agent = InvoiceCheckerAgent(RuleEngine(hsn_ref, state_codes), hsn_ref, llm)
-        return InvoiceService(settings, InvoiceRepository(settings.database_path),
-                              FileStore(settings.upload_dir), extractor, agent)
+        return InvoiceService(
+            settings, InvoiceRepository(settings.database_path), FileStore(settings.upload_dir), extractor, agent
+        )
 
     return _make

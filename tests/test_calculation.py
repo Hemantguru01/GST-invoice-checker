@@ -94,9 +94,21 @@ def test_rounding_difference_within_tolerance(engine):
 
 def test_round_off_line_is_used(engine):
     invoice = inter_state_invoice(
-        line_items=[LineItem(description="SSD", hsn_sac="8523", quantity=D("10"), unit_price=D("1850.50"),
-                             taxable_value=D("18505"), gst_rate=D("18"))],
-        taxable_value=D("18505"), igst=D("3330.90"), round_off=D("0.10"), total_invoice_value=D("21836"))
+        line_items=[
+            LineItem(
+                description="SSD",
+                hsn_sac="8523",
+                quantity=D("10"),
+                unit_price=D("1850.50"),
+                taxable_value=D("18505"),
+                gst_rate=D("18"),
+            )
+        ],
+        taxable_value=D("18505"),
+        igst=D("3330.90"),
+        round_off=D("0.10"),
+        total_invoice_value=D("21836"),
+    )
     checks = checks_by_id(run(engine, invoice))
     assert checks["calc.invoice_total"].status is CheckStatus.PASS
     assert "round-off" in checks["calc.invoice_total"].message

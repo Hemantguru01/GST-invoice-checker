@@ -53,9 +53,7 @@ def validate_upload(filename: str | None, content: bytes, max_bytes: int, max_pd
     safe_name = sanitize_filename(filename)
     ext = Path(safe_name).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
-        raise UnsupportedFileTypeError(
-            f"Unsupported file type '{ext or 'none'}'. Upload a PDF, PNG or JPG invoice."
-        )
+        raise UnsupportedFileTypeError(f"Unsupported file type '{ext or 'none'}'. Upload a PDF, PNG or JPG invoice.")
     if not content:
         raise InvalidFileError("The uploaded file is empty.")
     if len(content) > max_bytes:

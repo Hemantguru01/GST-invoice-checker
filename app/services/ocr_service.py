@@ -130,7 +130,7 @@ def segments_to_lines(segments: list[TextSegment], column_gap: float) -> list[Te
     for row in rows:
         row.sort(key=lambda s: s.x0)
         parts, raw_parts = [row[0].text], [row[0].raw or row[0].text]
-        for prev, cur in zip(row, row[1:]):
+        for prev, cur in zip(row, row[1:], strict=False):
             gap = "  " if cur.x0 - prev.x1 > column_gap else " "
             parts += [gap, cur.text]
             raw_parts += [gap, cur.raw or cur.text]
@@ -167,5 +167,4 @@ def restore_word_spaces(text: str) -> str:
 
     Only tokens made of letters are touched, so identifiers containing digits, '/' or '-'
     (invoice numbers, GSTINs, codes) are never altered."""
-    return " ".join(_CAMEL_BOUNDARY.sub(" ", tok) if _WORD_TOKEN.match(tok) else tok
-                    for tok in text.split(" "))
+    return " ".join(_CAMEL_BOUNDARY.sub(" ", tok) if _WORD_TOKEN.match(tok) else tok for tok in text.split(" "))

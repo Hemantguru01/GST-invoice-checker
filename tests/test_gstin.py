@@ -13,9 +13,10 @@ def codes(state_codes):
 
 
 def test_checksum_algorithm_known_value():
-    # 27AAPFU0939F1ZV is the sample GSTIN widely used in GST documentation and tutorials
-    # to illustrate the checksum algorithm; used here only as an algorithm test vector.
-    assert compute_checksum("27AAPFU0939F1Z") == "V"
+    # Synthetic vector on a made-up PAN. The expected check character "Q" was computed
+    # independently of this code base (a separate implementation of the mod-36 algorithm),
+    # not with make_gstin, so the test does not compare the code with itself.
+    assert compute_checksum("29AAQCS4821K1Z") == "Q"
 
 
 def test_valid_gstin(codes):
@@ -43,12 +44,15 @@ def test_wrong_length_is_format_error(codes):
     assert result.error is GSTINError.LENGTH
 
 
-@pytest.mark.parametrize("bad", [
-    "29AAQC54821K1ZQ",   # digit where PAN letter expected
-    "2AAAQCS4821K1ZQ",   # state code not numeric
-    "29AAQCS4821K0ZQ",   # entity code 0
-    "29AAQCS4821K1Z@",   # symbol
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "29AAQC54821K1ZQ",  # digit where PAN letter expected
+        "2AAAQCS4821K1ZQ",  # state code not numeric
+        "29AAQCS4821K0ZQ",  # entity code 0
+        "29AAQCS4821K1Z@",  # symbol
+    ],
+)
 def test_format_errors(codes, bad):
     result = validate_gstin(bad, codes)
     assert result.error is GSTINError.FORMAT

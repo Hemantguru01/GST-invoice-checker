@@ -23,14 +23,21 @@ LOW_CONFIDENCE = 0.85
 _GSTIN_LABEL = re.compile(r"\bGST(?:IN)?(?:\s*/\s*UIN)?(?:\s*(?:No\.?|Number))?\s*[:\-]?\s*([A-Z0-9]{10,20})\b", re.I)
 # The value may contain single spaces and spaced separators ("INV / 2026 / 001", "GST 001"). It ends at a
 # column gap (two spaces) or where the next label starts, so neighbouring fields are not swallowed.
-_NEXT_LABEL = (r"(?:Invoice|Inv|Date|Dated|Dt|Bill|Place|GSTIN|GST\s*(?:No|IN)|State|PO|Order|Due|Page|"
-               r"Ref|Challan|Vehicle|Mode|E-?Way|Reverse|Original|Duplicate)\b")
+_NEXT_LABEL = (
+    r"(?:Invoice|Inv|Date|Dated|Dt|Bill|Place|GSTIN|GST\s*(?:No|IN)|State|PO|Order|Due|Page|"
+    r"Ref|Challan|Vehicle|Mode|E-?Way|Reverse|Original|Duplicate)\b"
+)
 _INVOICE_NO = re.compile(
     r"\b(?:Invoice|Inv|Bill)\.?\s*(?:No\.?|Number|#)\s*[:\-]?\s*"
     r"([A-Za-z0-9](?:[A-Za-z0-9]|[ ]?[/\-\u2010-\u2014\u2212][ ]?(?=[A-Za-z0-9])|[/\-\u2010-\u2014\u2212]|"
-    r"[ ](?!" + _NEXT_LABEL + r")(?=[A-Za-z0-9]))*)", re.I)
-_DATE_LABEL = re.compile(r"\b(?:Invoice\s*|Inv\.?\s*|Bill\s*)?Dated?(?:\s*of\s*Invoice)?\s*[:\-]?\s*"
-                         r"(\d{1,4}[\-/.]\d{1,2}[\-/.]\d{2,4}|\d{1,2}[\s\-/][A-Za-z]{3,9}[\s\-/,]+\d{4})", re.I)
+    r"[ ](?!" + _NEXT_LABEL + r")(?=[A-Za-z0-9]))*)",
+    re.I,
+)
+_DATE_LABEL = re.compile(
+    r"\b(?:Invoice\s*|Inv\.?\s*|Bill\s*)?Dated?(?:\s*of\s*Invoice)?\s*[:\-]?\s*"
+    r"(\d{1,4}[\-/.]\d{1,2}[\-/.]\d{2,4}|\d{1,2}[\s\-/][A-Za-z]{3,9}[\s\-/,]+\d{4})",
+    re.I,
+)
 _POS = re.compile(r"\bPlace\s*of\s*Supply\s*[:\-]?\s*(.+)$", re.I)
 _NUMBER_TOKEN = re.compile(r"-?\d[\d,]*(?:\.\d+)?\s*%?")
 
@@ -38,22 +45,38 @@ _SECTION_RECIPIENT = re.compile(r"\b(bill(?:ed)?\s*to|buyer|recipient|customer|s
 _TABLE_HEADER = re.compile(r"\b(HSN|SAC)\b", re.I)
 
 _AMOUNT_LABELS: dict[str, tuple[str, ...]] = {
-    "total_invoice_value": ("total invoice value", "grand total", "invoice total", "total amount payable",
-                            "amount payable", "net amount", "total amount", "invoice value"),
+    "total_invoice_value": (
+        "total invoice value",
+        "grand total",
+        "invoice total",
+        "total amount payable",
+        "amount payable",
+        "net amount",
+        "total amount",
+        "invoice value",
+    ),
     "taxable_value": ("total taxable value", "taxable value", "taxable amount", "sub total", "subtotal"),
     "cgst": ("cgst",),
     "sgst": ("sgst", "utgst"),
     "igst": ("igst",),
+    "cess": ("compensation cess", "comp. cess", "comp cess", "cess"),
+    "tcs": ("tax collected at source", "tcs"),
     "round_off": ("round off", "round-off", "rounding"),
     "discount": ("less discount", "discount"),
 }
 _TAX_HEADS = ("cgst", "sgst", "igst")
+_SUMMED_ROWS = (*_TAX_HEADS, "cess")  # printed once per rate on multi-rate invoices
+# Short labels that must stand alone ("cess" is not part of "process" or "access").
+_WHOLE_WORD_FIELDS = ("cess", "tcs")
 _AMOUNT_EXCLUDE = {
     "total_invoice_value": ("tax", "words"),
     "taxable_value": (),
     "cgst": ("total", "rate"),
     "sgst": ("total", "rate"),
     "igst": ("total", "rate"),
+    # "Total invoice value (incl. cess)" and "Taxable value (excl. cess)" are not cess rows.
+    "cess": ("total", "rate", "incl", "excl", "value", "taxable"),
+    "tcs": ("rate", "total"),
     "round_off": (),
     "discount": ("%",),
 }
@@ -63,7 +86,17 @@ _SUMMARY_START = re.compile(r"\b(taxable value|sub\s*total|cgst|sgst|igst|total|
 _SPECIAL_SUPPLY = re.compile(
     r"\b(export(?:s|ed)?\s+of\s+(?:goods|services)|export\s+invoice|SEZ|special\s+economic\s+zone|"
     r"deemed\s+exports?|LUT|letter\s+of\s+undertaking|under\s+bond|zero[\s-]?rated|"
-    r"without\s+payment\s+of\s+(?:integrated\s+)?tax)\b", re.I)
+    r"without\s+payment\s+of\s+(?:integrated\s+)?tax)\b",
+    re.I,
+)
+# "Tax payable on reverse charge: Yes", "Reverse Charge (Y/N): N", "RCM - Not applicable". A bare mention
+# without a stated value is not read as either answer.
+_REVERSE_CHARGE = re.compile(
+    r"\b(?:reverse\s*charge(?:\s*mechanism)?|rcm)\b(?:\s*\(\s*y(?:es)?\s*/\s*n(?:o)?\s*\))?"
+    r"(?:\s*applicable)?\s*[:\-]\s*(not\s+applicable|applicable|yes|no|n/a|na|y|n)(?![a-z/])",
+    re.I,
+)
+_REVERSE_CHARGE_YES = {"yes", "y", "applicable"}
 _EXPORT_POS = re.compile(r"^\s*96\b|other\s+countr|outside\s+india|foreign\s+country", re.I)
 
 # Item-table header words -> column role, in the order they appear after the HSN/SAC column.
@@ -89,8 +122,21 @@ class ParseResult:
 def parse_date(raw: str) -> date | None:
     """Parse common Indian invoice date formats (day first). Returns None if ambiguous/unknown."""
     text = re.sub(r"\s+", " ", raw.strip().rstrip(",."))
-    formats = ("%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%Y-%m-%d", "%d-%m-%y", "%d/%m/%y",
-               "%d-%b-%Y", "%d %b %Y", "%d-%B-%Y", "%d %B %Y", "%d/%b/%Y", "%d %b, %Y", "%d %B, %Y")
+    formats = (
+        "%d-%m-%Y",
+        "%d/%m/%Y",
+        "%d.%m.%Y",
+        "%Y-%m-%d",
+        "%d-%m-%y",
+        "%d/%m/%y",
+        "%d-%b-%Y",
+        "%d %b %Y",
+        "%d-%B-%Y",
+        "%d %B %Y",
+        "%d/%b/%Y",
+        "%d %b, %Y",
+        "%d %B, %Y",
+    )
     for fmt in formats:
         try:
             return datetime.strptime(text, fmt).date()
@@ -117,9 +163,22 @@ def _last_amount(text: str) -> Decimal | None:
 
 
 @lru_cache
-def _label_regex(label: str) -> re.Pattern[str]:
+def _label_regex(label: str, whole_word: bool = False) -> re.Pattern[str]:
     """'taxable value' -> matches 'taxable value', 'taxablevalue', 'taxable  value'."""
-    return re.compile(r"\s*".join(re.escape(word) for word in label.split()))
+    pattern = r"\s*".join(re.escape(word) for word in label.split())
+    return re.compile(rf"(?<![a-z]){pattern}(?![a-z])" if whole_word else pattern)
+
+
+def reverse_charge_statement(lines: list[str]) -> tuple[bool | None, bool]:
+    """(stated value, conflicting). None when the invoice does not state it, or states both answers."""
+    answers = {
+        re.sub(r"\s+", " ", m.group(1).lower()) in _REVERSE_CHARGE_YES
+        for line in lines
+        for m in _REVERSE_CHARGE.finditer(line)
+    }
+    if len(answers) == 1:
+        return next(iter(answers)), False
+    return None, len(answers) > 1
 
 
 def _after_label(text: str, label_pattern: str) -> str | None:
@@ -130,10 +189,18 @@ def _after_label(text: str, label_pattern: str) -> str | None:
     return value or None
 
 
+def place_of_supply_code(place_of_supply: str, state_codes: StateCodes) -> str | None:
+    """State code for a place of supply, including the export rule. Used for values from the rule-based
+    parser, the AI assistant and user corrections alike."""
+    if _EXPORT_POS.search(place_of_supply):
+        return "96"  # GST portal code for supplies to other countries
+    return state_codes.code_for_name(place_of_supply)
+
+
 def _column_roles(header: str) -> list[str] | None:
     """Numeric column roles after the HSN/SAC column, in order, or None if none are recognised."""
     match = _TABLE_HEADER.search(header)
-    tail = header[match.end():] if match else header
+    tail = header[match.end() :] if match else header
     tail = re.sub(r"^\s*/\s*(?:SAC|HSN)\b", "", tail, flags=re.I)
     found: list[tuple[int, str]] = []
     taken: list[tuple[int, int]] = []
@@ -168,7 +235,7 @@ class InvoiceParser:
         table_done = False
         pending_name_for: str | None = None
         self._roles = None
-        self._tax_rows = {h: [] for h in _TAX_HEADS}
+        self._tax_rows = {h: [] for h in _SUMMED_ROWS}
         self._taxable_from_subtotal = False
 
         for line in lines:
@@ -177,8 +244,8 @@ class InvoiceParser:
             if not text:
                 continue
 
-            def mark(field_name: str) -> None:
-                if low_conf:
+            def mark(field_name: str, uncertain: bool = low_conf) -> None:
+                if uncertain:
                     result.uncertain_fields.add(field_name)
 
             # Name on the line after a "Bill To:" style header.
@@ -189,7 +256,9 @@ class InvoiceParser:
                 continue
             pending_name_for = None
 
-            if _TABLE_HEADER.search(text) and re.search(r"\b(qty|quantity|rate|amount|value|description)\b", text, re.I):
+            if _TABLE_HEADER.search(text) and re.search(
+                r"\b(qty|quantity|rate|amount|value|description)\b", text, re.I
+            ):
                 if not table_started:
                     self._roles = _column_roles(text)
                 table_started, section = True, "items"  # a header repeated on a later page continues the table
@@ -210,7 +279,10 @@ class InvoiceParser:
             # Section switches (supplier / recipient blocks).
             if _SECTION_RECIPIENT.search(text) and section != "items":
                 section = "recipient"
-                name = _after_label(text, r"(?:bill(?:ed)?\s*to|buyer|recipient(?:\s*name)?|customer(?:\s*name)?|ship(?:ped)?\s*to|consignee)")
+                name = _after_label(
+                    text,
+                    r"(?:bill(?:ed)?\s*to|buyer|recipient(?:\s*name)?|customer(?:\s*name)?|ship(?:ped)?\s*to|consignee)",
+                )
                 if name and not _GSTIN_LABEL.search(name):
                     if not inv.recipient_name:
                         inv.recipient_name = name
@@ -231,11 +303,19 @@ class InvoiceParser:
         for head, amounts in self._tax_rows.items():
             if len(amounts) > 1:
                 setattr(inv, head, sum(amounts, Decimal(0)))
-                result.warnings.append(f"{head.upper()} is printed in {len(amounts)} rows (several rates); "
-                                       "the amounts were added together.")
+                name = "Cess" if head == "cess" else head.upper()
+                result.warnings.append(
+                    f"{name} is printed in {len(amounts)} rows (several rates); the amounts were added together."
+                )
+        inv.reverse_charge, conflicting = reverse_charge_statement([line.text for line in lines])
+        if conflicting:
+            result.uncertain_fields.add("reverse_charge")
+            result.warnings.append(
+                "The invoice states both that reverse charge applies and that it does not; "
+                "the reverse-charge status was left blank for you to confirm."
+            )
         full_text = "\n".join(line.text for line in lines)
-        inv.supply_indicators = sorted({m.group(0).strip() for m in _SPECIAL_SUPPLY.finditer(full_text)},
-                                       key=str.lower)
+        inv.supply_indicators = sorted({m.group(0).strip() for m in _SPECIAL_SUPPLY.finditer(full_text)}, key=str.lower)
         if inv.supplier_name is None:
             guess = self._guess_supplier_name(lines)
             if guess:
@@ -246,7 +326,8 @@ class InvoiceParser:
         if inv.invoice_number_raw and inv.invoice_number != inv.invoice_number_raw:
             result.warnings.append(
                 f"Invoice number printed as '{inv.invoice_number_raw}'; only spacing around separators was "
-                f"tidied for checking ('{inv.invoice_number}'). The original is kept in the report.")
+                f"tidied for checking ('{inv.invoice_number}'). The original is kept in the report."
+            )
         return result
 
     def _parse_labels(self, text: str, section: str, inv: InvoiceData, mark, raw_text: str | None = None) -> None:
@@ -298,28 +379,39 @@ class InvoiceParser:
 
         lowered = text.lower()
         for field_name, labels in _AMOUNT_LABELS.items():
-            if getattr(inv, field_name) is not None and field_name not in _TAX_HEADS:
-                if not (field_name == "taxable_value" and self._taxable_from_subtotal
-                        and re.search(r"taxable", lowered)):
-                    continue
-            match = next((m for lb in labels if (m := _label_regex(lb).search(lowered))), None)
-            if match is None:
+            if (
+                getattr(inv, field_name) is not None
+                and field_name not in _SUMMED_ROWS
+                and not (
+                    field_name == "taxable_value" and self._taxable_from_subtotal and re.search(r"taxable", lowered)
+                )
+            ):
                 continue
-            start, end = match.span()
-            if any(ex in lowered[:start] + lowered[end:end + 8] for ex in _AMOUNT_EXCLUDE[field_name]):
+            whole_word = field_name in _WHOLE_WORD_FIELDS
+            searches = (_label_regex(lb, whole_word).search(lowered) for lb in labels)
+            label_match = next((found for found in searches if found), None)
+            if label_match is None:
                 continue
-            if field_name in ("cgst", "sgst", "igst") and re.search(r"\b(cgst|sgst|igst|utgst)\b.*\b(cgst|sgst|igst|utgst)\b", lowered):
+            start, end = label_match.span()
+            if any(ex in lowered[:start] + lowered[end : end + 8] for ex in _AMOUNT_EXCLUDE[field_name]):
+                continue
+            if field_name in ("cgst", "sgst", "igst") and re.search(
+                r"\b(cgst|sgst|igst|utgst)\b.*\b(cgst|sgst|igst|utgst)\b", lowered
+            ):
                 continue  # header row naming several tax heads
             amount = _last_amount(text[end:])
             if amount is None:
                 continue
-            if field_name in _TAX_HEADS:
+            if field_name in _SUMMED_ROWS:
                 self._tax_rows[field_name].append(amount)  # one row per rate on multi-rate invoices
                 if getattr(inv, field_name) is not None:
                     continue
             setattr(inv, field_name, amount)
+            if field_name == "tcs":
+                printed = text[start:].rsplit(None, 1)[0] if " " in text[start:].strip() else text[start:end]
+                inv.tcs_label = printed.rstrip(" :-₹").strip()[:100] or None
             if field_name == "taxable_value":
-                self._taxable_from_subtotal = "taxable" not in match.group(0)
+                self._taxable_from_subtotal = "taxable" not in label_match.group(0)
             mark(field_name)
 
     def _parse_item_row(self, text: str) -> LineItem | None:
@@ -332,7 +424,9 @@ class InvoiceParser:
                 desc, hsn, rest_cells = m.group("desc"), m.group("hsn"), m.group("rest").split()
             else:
                 # Row without any HSN/SAC code: keep it (it is reported as missing a code).
-                m = re.match(r"^(?:\d{1,3}[.)]?\s+)?(?P<desc>[^\d|]*[A-Za-z][^|]*?)\s{2,}(?P<rest>[\d,.%\sA-Za-z|]+)$", text)
+                m = re.match(
+                    r"^(?:\d{1,3}[.)]?\s+)?(?P<desc>[^\d|]*[A-Za-z][^|]*?)\s{2,}(?P<rest>[\d,.%\sA-Za-z|]+)$", text
+                )
                 if not m or len([n for n, _ in _numbers(m.group("rest"))]) < 2:
                     return None
                 desc, hsn, rest_cells = m.group("desc"), None, m.group("rest").split()
@@ -340,7 +434,7 @@ class InvoiceParser:
             desc_cells = cells[:hsn_index]
             if desc_cells and re.fullmatch(r"\d{1,3}[.)]?", desc_cells[0]):
                 desc_cells = desc_cells[1:]
-            desc, hsn, rest_cells = " ".join(desc_cells), cells[hsn_index], cells[hsn_index + 1:]
+            desc, hsn, rest_cells = " ".join(desc_cells), cells[hsn_index], cells[hsn_index + 1 :]
 
         item = LineItem(description=desc.strip() or None, hsn_sac=hsn)
         self._ambiguous_row = False
@@ -355,7 +449,7 @@ class InvoiceParser:
         roles = self._roles or []
         if roles and len(tokens) == len(roles):
             # The header says what every column is.
-            for role, (value, _) in zip(roles, tokens):
+            for role, (value, _) in zip(roles, tokens, strict=True):
                 if role in ("quantity", "unit_price", "taxable_value", "gst_rate", "discount"):
                     setattr(item, role, value)
             if "taxable_value" not in roles and "amount" in roles:
@@ -387,8 +481,5 @@ class InvoiceParser:
         return None
 
     def _finalise_place_of_supply(self, inv: InvoiceData, result: ParseResult) -> None:
-        if inv.place_of_supply and _EXPORT_POS.search(inv.place_of_supply):
-            inv.place_of_supply_code = "96"  # GST portal code for supplies to other countries
-            return
         if inv.place_of_supply:
-            inv.place_of_supply_code = self.state_codes.code_for_name(inv.place_of_supply)
+            inv.place_of_supply_code = place_of_supply_code(inv.place_of_supply, self.state_codes)

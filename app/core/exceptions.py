@@ -27,6 +27,11 @@ class UnsupportedFileTypeError(AppError):
     code = "unsupported_file_type"
 
 
+class InvalidValueError(AppError):
+    status_code = 422
+    code = "invalid_value"
+
+
 class ExtractionError(AppError):
     status_code = 422
     code = "extraction_failed"

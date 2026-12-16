@@ -44,8 +44,7 @@ def test_multi_page_multi_rate_invoice(engine):
     assert any("2 rows" in w for w in extraction.warnings)
     result = engine.run(extraction, today=TODAY)
     checks = checks_by_id(result)
-    for check_id in ("calc.cgst", "calc.sgst", "calc.total_tax", "calc.invoice_total",
-                     "calc.invoice_total_expected"):
+    for check_id in ("calc.cgst", "calc.sgst", "calc.total_tax", "calc.invoice_total", "calc.invoice_total_expected"):
         assert checks[check_id].status is CheckStatus.PASS, check_id
     # The 5% medicine lines use a low-confidence reference entry: review, never a silent PASS.
     assert checks["hsn.line3.rate"].status is CheckStatus.MANUAL_REVIEW
@@ -66,33 +65,51 @@ def test_discount_invoice_uses_taxable_value_not_sub_total(engine):
 
 def test_table_header_maps_discount_and_tax_amount_columns(state_codes):
     assert _column_roles("Item  HSN  Qty  Price  Disc  Taxable Amt  CGST Amt  SGST Amt  Total") == [
-        "quantity", "unit_price", "discount", "taxable_value", "tax_amount", "tax_amount", "line_total"]
-    result = _parse(state_codes,
-                    "Item  HSN  Qty  Price  Disc  Taxable Amt  GST %",
-                    "Office chair  9403  2  6,000.00  500.00  11,500.00  18%")
+        "quantity",
+        "unit_price",
+        "discount",
+        "taxable_value",
+        "tax_amount",
+        "tax_amount",
+        "line_total",
+    ]
+    result = _parse(
+        state_codes,
+        "Item  HSN  Qty  Price  Disc  Taxable Amt  GST %",
+        "Office chair  9403  2  6,000.00  500.00  11,500.00  18%",
+    )
     item = result.invoice.line_items[0]
     assert (item.quantity, item.unit_price, item.discount, item.taxable_value, item.gst_rate) == (
-        D("2"), D("6000.00"), D("500.00"), D("11500.00"), D("18"))
+        D("2"),
+        D("6000.00"),
+        D("500.00"),
+        D("11500.00"),
+        D("18"),
+    )
     assert "line_items" not in result.uncertain_fields
 
 
 def test_rows_that_do_not_match_the_header_are_flagged_uncertain(state_codes):
-    result = _parse(state_codes,
-                    "Description  HSN/SAC  Qty  Rate  Taxable Value  GST %",
-                    "Office chair  9403  2  6,000.00  500.00  11,500.00  2,070.00  18%")
+    result = _parse(
+        state_codes,
+        "Description  HSN/SAC  Qty  Rate  Taxable Value  GST %",
+        "Office chair  9403  2  6,000.00  500.00  11,500.00  2,070.00  18%",
+    )
     assert result.invoice.line_items
     assert "line_items" in result.uncertain_fields  # never silently treated as verified
 
 
 def test_unusual_labels(state_codes):
-    inv = _parse(state_codes,
-                 "Sahyadri Tech Solutions Pvt Ltd",
-                 f"GST No: {SUPPLIER_KA}",
-                 "Tax Invoice No. STS-0991",
-                 "Dated: 05.11.2025",
-                 "Buyer: Kaveri Retail Traders",
-                 f"GSTIN/UIN: {RECIPIENT_KA}",
-                 "Place of Supply : Karnataka").invoice
+    inv = _parse(
+        state_codes,
+        "Sahyadri Tech Solutions Pvt Ltd",
+        f"GST No: {SUPPLIER_KA}",
+        "Tax Invoice No. STS-0991",
+        "Dated: 05.11.2025",
+        "Buyer: Kaveri Retail Traders",
+        f"GSTIN/UIN: {RECIPIENT_KA}",
+        "Place of Supply : Karnataka",
+    ).invoice
     assert inv.supplier_gstin == SUPPLIER_KA and inv.recipient_gstin == RECIPIENT_KA
     assert inv.invoice_number == "STS-0991"
     assert str(inv.invoice_date) == "2025-11-05"

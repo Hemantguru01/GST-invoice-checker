@@ -62,6 +62,6 @@ class RuleOutput:
     def add(self, check: ValidationCheck) -> None:
         self.checks.append(check)
 
-    def extend(self, other: "RuleOutput") -> None:
+    def extend(self, other: RuleOutput) -> None:
         self.checks.extend(other.checks)
         self.assumptions.extend(a for a in other.assumptions if a not in self.assumptions)

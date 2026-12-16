@@ -10,6 +10,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+# In production the API key must be at least this long (development keeps accepting any key).
+MIN_PRODUCTION_API_KEY_LENGTH = 32
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -47,6 +50,9 @@ class Settings(BaseSettings):
 
     # Calculation tolerance in rupees for rounding differences.
     rounding_tolerance: float = Field(default=1.0, ge=0)
+    # Invoices dated this many days either side of a rate change in the reference data go to manual
+    # review. A project setting, not a legal period. 0 turns the check off.
+    rate_change_review_days: int = Field(default=30, ge=0, le=366)
 
     # Security. "production" refuses to start without API_KEY and hides the interactive docs.
     environment: str = "development"  # "development" | "production"

@@ -67,8 +67,13 @@ def test_invalid_invoice_reports_errors(client):
     assert result["overall_status"] == "INVALID"
     report = client.get(f"/invoices/{invoice_id}/report").json()
     failed = {c["check_id"] for c in report["checks"] if c["status"] == "FAIL"}
-    assert {"gstin.supplier.checksum", "hsn.line1.rate", "calc.line1.value",
-            "calc.cgst_sgst_equal", "calc.invoice_total"} <= failed
+    assert {
+        "gstin.supplier.checksum",
+        "hsn.line1.rate",
+        "calc.line1.value",
+        "calc.cgst_sgst_equal",
+        "calc.invoice_total",
+    } <= failed
 
 
 def test_corrections_can_be_submitted(client):

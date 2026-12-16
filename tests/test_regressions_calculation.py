@@ -3,13 +3,12 @@
 from decimal import Decimal
 
 from app.models.invoice import LineItem
-from app.models.validation import CheckStatus, OverallStatus
+from app.models.validation import CheckCategory, CheckStatus, OverallStatus
 from app.services.extraction_service import ExtractionService
 from app.utils.money import parse_amount
 from app.utils.sample_invoice import invalid_invoice, render_pdf, valid_inter_state, valid_intra_state
-from app.validators.engine import _dedupe
 from app.validators.base import make_check
-from app.models.validation import CheckCategory
+from app.validators.engine import _dedupe
 from tests.conftest import TODAY, as_extraction, checks_by_id, intra_state_invoice
 
 D = Decimal
@@ -29,12 +28,27 @@ def _107000_invoice():
     """The audited example: taxable ₹1,07,000, line 1 at 12%, line 2 at 18%, SGST short by ₹80."""
     return intra_state_invoice(
         line_items=[
-            LineItem(description="Laptop", hsn_sac="8471", quantity=D("2"), unit_price=D("45000"),
-                     taxable_value=D("95000"), gst_rate=D("12")),
-            LineItem(description="IT support", hsn_sac="998313", quantity=D("10"), unit_price=D("1200"),
-                     taxable_value=D("12000"), gst_rate=D("18")),
+            LineItem(
+                description="Laptop",
+                hsn_sac="8471",
+                quantity=D("2"),
+                unit_price=D("45000"),
+                taxable_value=D("95000"),
+                gst_rate=D("12"),
+            ),
+            LineItem(
+                description="IT support",
+                hsn_sac="998313",
+                quantity=D("10"),
+                unit_price=D("1200"),
+                taxable_value=D("12000"),
+                gst_rate=D("18"),
+            ),
         ],
-        taxable_value=D("107000"), cgst=D("6780"), sgst=D("6700"), total_invoice_value=D("125000"),
+        taxable_value=D("107000"),
+        cgst=D("6780"),
+        sgst=D("6700"),
+        total_invoice_value=D("125000"),
     )
 
 
@@ -99,9 +113,20 @@ def test_tax_is_never_checked_against_a_rate_derived_from_itself(engine):
     # Single line, no printed rate, code unknown to the reference: the old code derived the rate from the
     # printed tax and then "verified" that same tax. Now nothing can be verified -> manual review.
     invoice = intra_state_invoice(
-        line_items=[LineItem(description="Steel kitchen rack", hsn_sac="7323", quantity=D("10"),
-                             unit_price=D("1000"), taxable_value=D("10000"))],
-        taxable_value=D("10000"), cgst=D("700"), sgst=D("700"), total_invoice_value=D("11400"))
+        line_items=[
+            LineItem(
+                description="Steel kitchen rack",
+                hsn_sac="7323",
+                quantity=D("10"),
+                unit_price=D("1000"),
+                taxable_value=D("10000"),
+            )
+        ],
+        taxable_value=D("10000"),
+        cgst=D("700"),
+        sgst=D("700"),
+        total_invoice_value=D("11400"),
+    )
     result = run(engine, invoice)
     checks = checks_by_id(result)
     assert checks["calc.tax_amount"].status is CheckStatus.MANUAL_REVIEW
@@ -115,9 +140,16 @@ def test_missing_rate_uses_only_high_confidence_reference_rate(engine):
     # 8471 is high-confidence 18%: the reference rate is used (and stated as an assumption), so a
     # 14% charge is caught.
     invoice = intra_state_invoice(
-        line_items=[LineItem(description="Laptop", hsn_sac="8471", quantity=D("1"), unit_price=D("50000"),
-                             taxable_value=D("50000"))],
-        taxable_value=D("50000"), cgst=D("3500"), sgst=D("3500"), total_invoice_value=D("57000"))
+        line_items=[
+            LineItem(
+                description="Laptop", hsn_sac="8471", quantity=D("1"), unit_price=D("50000"), taxable_value=D("50000")
+            )
+        ],
+        taxable_value=D("50000"),
+        cgst=D("3500"),
+        sgst=D("3500"),
+        total_invoice_value=D("57000"),
+    )
     result = run(engine, invoice)
     checks = checks_by_id(result)
     assert checks["calc.total_tax"].status is CheckStatus.FAIL
@@ -127,16 +159,32 @@ def test_missing_rate_uses_only_high_confidence_reference_rate(engine):
 
 def test_missing_rate_with_low_confidence_reference_is_not_estimated(engine):
     invoice = intra_state_invoice(
-        line_items=[LineItem(description="Rice 25kg", hsn_sac="1006", quantity=D("10"), unit_price=D("1000"),
-                             taxable_value=D("10000"))],
-        taxable_value=D("10000"), cgst=D("250"), sgst=D("250"), total_invoice_value=D("10500"))
+        line_items=[
+            LineItem(
+                description="Rice 25kg",
+                hsn_sac="1006",
+                quantity=D("10"),
+                unit_price=D("1000"),
+                taxable_value=D("10000"),
+            )
+        ],
+        taxable_value=D("10000"),
+        cgst=D("250"),
+        sgst=D("250"),
+        total_invoice_value=D("10500"),
+    )
     checks = checks_by_id(run(engine, invoice))
     assert checks["calc.tax_amount"].status is CheckStatus.MANUAL_REVIEW
 
 
 def test_invoice_level_discount_single_rate(engine):
-    invoice = intra_state_invoice(discount=D("10000"), taxable_value=D("140000"), cgst=D("12600"),
-                                  sgst=D("12600"), total_invoice_value=D("165200"))
+    invoice = intra_state_invoice(
+        discount=D("10000"),
+        taxable_value=D("140000"),
+        cgst=D("12600"),
+        sgst=D("12600"),
+        total_invoice_value=D("165200"),
+    )
     checks = checks_by_id(run(engine, invoice))
     assert checks["calc.taxable_total"].status is CheckStatus.PASS
     assert checks["calc.cgst"].status is CheckStatus.PASS

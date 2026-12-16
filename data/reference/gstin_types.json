@@ -1,0 +1,34 @@
+{
+  "metadata": {
+    "name": "Special GSTIN type definitions",
+    "schema_version": 1,
+    "version": "2026.12-empty-v1",
+    "last_reviewed": "2026-12-15",
+    "source": "No special types have been added yet. Each definition must be taken from official evidence (CBIC / Gazette notifications, GST rules or GSTN documentation) and verified before it is added; none has been populated from memory.",
+    "legal_status": "NOT LEGALLY AUTHORITATIVE. The file is empty: only the regular GSTIN structure is accepted, and any other structure is reported as a format error, as before.",
+    "regular_structure": "The regular structure (2-digit state code + PAN + entity code + 'Z' + base-36 checksum) is built into the program and is not defined here.",
+    "verification_statuses": {
+      "verified": "Format and rules checked against the official evidence named in notification_ref (needs notification_ref, an https source_url and verified_on). Only verified definitions can make a special GSTIN valid.",
+      "conditional": "Checked, but the format depends on conditions the tool cannot see. Treated like unverified.",
+      "unverified": "Not checked against official evidence. A matching GSTIN goes to manual review; it is never accepted."
+    },
+    "entry_fields": {
+      "id": "Stable identifier of the definition.",
+      "category": "tds | tcs_ecommerce | uin | non_resident",
+      "description": "What the registration is, in the words of the source.",
+      "pattern": "Regular expression matched against the whole normalised 15-character value (upper case, spaces and hyphens removed).",
+      "examples_must_match": "Optional sample values from the source; the file is refused if the pattern does not match them.",
+      "state_code_check": "true if characters 1-2 must be a known state/UT code.",
+      "checksum_check": "true if character 15 must be the base-36 check character of characters 1-14.",
+      "allowed_roles": "Roles in which this registration is expected on an invoice: supplier and/or recipient. Another role goes to manual review.",
+      "verification_status": "verified | conditional | unverified",
+      "notification_ref": "Official reference once verified, otherwise null.",
+      "source_url": "https link to the official evidence.",
+      "verified_by": "Who checked the definition.",
+      "verified_on": "Date the definition was checked.",
+      "source": "Where the entry came from.",
+      "notes": "Optional notes."
+    }
+  },
+  "types": []
+}

@@ -17,11 +17,11 @@ from tests.conftest import TODAY, as_extraction, checks_by_id, intra_state_invoi
 
 FORMATS = [
     # printed,             display,          comparison key
-    ("INV/2026/001",       "INV/2026/001",   "INV/2026/001"),
-    ("INV / 2026 / 001",   "INV/2026/001",   "INV/2026/001"),
-    ("INV-2026-001",       "INV-2026-001",   "INV-2026-001"),
-    ("GST 001",            "GST 001",        "GST001"),
-    ("GST001",             "GST001",         "GST001"),
+    ("INV/2026/001", "INV/2026/001", "INV/2026/001"),
+    ("INV / 2026 / 001", "INV/2026/001", "INV/2026/001"),
+    ("INV-2026-001", "INV-2026-001", "INV-2026-001"),
+    ("GST 001", "GST 001", "GST001"),
+    ("GST001", "GST001", "GST001"),
 ]
 
 
@@ -35,9 +35,11 @@ def test_normalisation(printed, display, key):
 @pytest.mark.parametrize("printed,display,key", FORMATS)
 def test_parser_extracts_the_whole_number(state_codes, printed, display, key):
     parser = InvoiceParser(state_codes)
-    for line in (f"Invoice No: {printed}  Invoice Date: 15-10-2025",  # column gap
-                 f"Invoice No: {printed} Invoice Date: 15-10-2025",   # single space before the next label
-                 f"Invoice No: {printed}"):
+    for line in (
+        f"Invoice No: {printed}  Invoice Date: 15-10-2025",  # column gap
+        f"Invoice No: {printed} Invoice Date: 15-10-2025",  # single space before the next label
+        f"Invoice No: {printed}",
+    ):
         inv = parser.parse([TextLine(line)]).invoice
         assert inv.invoice_number == display, line
         assert inv.invoice_number_raw == printed, line  # original kept for audit
@@ -47,7 +49,8 @@ def test_parser_extracts_the_whole_number(state_codes, printed, display, key):
 @pytest.mark.parametrize("printed,display,key", FORMATS)
 def test_validation_passes_without_manual_editing(engine, printed, display, key):
     extraction = ExtractionService(None, None).extract(
-        render_pdf(replace(valid_intra_state(), invoice_number=printed)), "pdf")
+        render_pdf(replace(valid_intra_state(), invoice_number=printed)), "pdf"
+    )
     assert extraction.invoice.invoice_number_raw == printed
     result = engine.run(extraction, today=TODAY)
     checks = checks_by_id(result)
@@ -86,6 +89,7 @@ def test_corrected_number_becomes_its_own_original():
 
 # --- OCR must not alter invoice numbers ----------------------------------------------------------
 
+
 def test_word_space_restoration_leaves_identifiers_alone():
     assert restore_word_spaces("InvoiceNo: eInv/26/001 BillTo:") == "Invoice No: eInv/26/001 Bill To:"
     assert restore_word_spaces("GSTIN: 29AAQCS4821K1Z5") == "GSTIN: 29AAQCS4821K1Z5"
@@ -113,6 +117,7 @@ def test_ocr_keeps_the_invoice_number(printed):
 
 
 # --- duplicate detection --------------------------------------------------------------------------
+
 
 def _validate(service, printed, supplier=None, date_str=None):
     sample = replace(valid_intra_state(), invoice_number=printed)
@@ -153,7 +158,8 @@ def test_identical_reupload_is_flagged(make_service):
 
 def test_engine_without_history_reports_no_duplicate_check(engine):
     assert "fields.invoice_number.duplicate" not in checks_by_id(
-        engine.run(as_extraction(intra_state_invoice()), today=TODAY))
+        engine.run(as_extraction(intra_state_invoice()), today=TODAY)
+    )
 
 
 def test_financial_year():
@@ -167,10 +173,12 @@ def test_financial_year():
 def test_existing_database_is_migrated(tmp_path):
     db = tmp_path / "old.db"
     with sqlite3.connect(db) as conn:
-        conn.execute("CREATE TABLE invoices (id TEXT PRIMARY KEY, original_filename TEXT NOT NULL, "
-                     "content_type TEXT NOT NULL, kind TEXT NOT NULL, size_bytes INTEGER NOT NULL, "
-                     "stored_path TEXT NOT NULL, uploaded_at TEXT NOT NULL, extraction_status TEXT, "
-                     "extraction_json TEXT, overall_status TEXT, report_json TEXT, validated_at TEXT)")
+        conn.execute(
+            "CREATE TABLE invoices (id TEXT PRIMARY KEY, original_filename TEXT NOT NULL, "
+            "content_type TEXT NOT NULL, kind TEXT NOT NULL, size_bytes INTEGER NOT NULL, "
+            "stored_path TEXT NOT NULL, uploaded_at TEXT NOT NULL, extraction_status TEXT, "
+            "extraction_json TEXT, overall_status TEXT, report_json TEXT, validated_at TEXT)"
+        )
     InvoiceRepository(db)
     with sqlite3.connect(db) as conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(invoices)")}

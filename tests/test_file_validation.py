@@ -70,12 +70,15 @@ def test_truncated_jpeg_rejected():
         validate_upload("invoice.jpg", data[: len(data) // 3], 10 * MB)
 
 
-@pytest.mark.parametrize("raw,expected", [
-    ("../../etc/passwd.pdf", "passwd.pdf"),
-    ("..\\..\\windows\\system32\\a.pdf", "a.pdf"),
-    ("my invoice (1).pdf", "my invoice _1_.pdf"),
-    (None, "invoice"),
-])
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("../../etc/passwd.pdf", "passwd.pdf"),
+        ("..\\..\\windows\\system32\\a.pdf", "a.pdf"),
+        ("my invoice (1).pdf", "my invoice _1_.pdf"),
+        (None, "invoice"),
+    ],
+)
 def test_filename_sanitised(raw, expected):
     assert sanitize_filename(raw) == expected
 

@@ -2,11 +2,10 @@
 
 import json
 from decimal import Decimal
-from pathlib import Path
 
 from app.agent.invoice_agent import STANDING_MANUAL_ITEMS, InvoiceCheckerAgent
 from app.core.config import PROJECT_ROOT
-from app.models.invoice import ExtractionResult, ExtractionStatus, FieldSource
+from app.models.invoice import FieldSource
 from app.models.validation import CheckStatus, OverallStatus
 from app.services.extraction_service import ExtractionService
 from app.services.invoice_parser import InvoiceParser
@@ -30,6 +29,7 @@ def _report(engine, hsn_ref, invoice=None, extraction=None):
 
 # --- 1. Manual-review count -------------------------------------------------------------------
 
+
 def test_valid_invoice_never_reports_zero_human_verification(engine, hsn_ref):
     report = _report(engine, hsn_ref)
     s = report.summary
@@ -52,12 +52,14 @@ def test_automated_findings_and_reminders_are_counted_separately(engine, hsn_ref
 
 def test_ocr_extraction_adds_an_ocr_reminder(engine, hsn_ref):
     extraction = as_extraction(intra_state_invoice()).model_copy(
-        update={"method": "ocr", "ocr_engine": "rapidocr", "ocr_pages": [1]})
+        update={"method": "ocr", "ocr_engine": "rapidocr", "ocr_pages": [1]}
+    )
     report = _report(engine, hsn_ref, extraction=extraction)
     assert any("read by OCR" in r for r in report.standing_reminders)
 
 
 # --- 3. GSTIN status ----------------------------------------------------------------------------
+
 
 def test_checksum_pass_is_not_reported_as_registration(engine, hsn_ref):
     report = _report(engine, hsn_ref)
@@ -97,6 +99,7 @@ def test_same_gstin_from_pdf_text_is_still_a_format_error(engine):
 
 # --- 4. HSN/SAC reference data ------------------------------------------------------------------
 
+
 def test_every_reference_entry_has_effective_date_and_source():
     raw = json.loads((PROJECT_ROOT / "data/reference/hsn_sac_rates.json").read_text(encoding="utf-8"))
     assert "NOT LEGALLY AUTHORITATIVE" in raw["metadata"]["legal_status"]
@@ -131,6 +134,7 @@ def test_low_confidence_rate_never_passes(engine):
 
 # --- 5. Place of supply -------------------------------------------------------------------------
 
+
 def test_export_under_lut_is_not_auto_classified(engine):
     extraction = ExtractionService(None, None).extract(render_pdf(export_invoice()), "pdf")
     assert extraction.invoice.place_of_supply_code == "96"
@@ -145,10 +149,13 @@ def test_export_under_lut_is_not_auto_classified(engine):
 
 
 def test_sez_wording_is_detected(state_codes):
-    lines = [TextLine("Supplier: Sahyadri Tech Solutions Pvt Ltd"), TextLine(f"GSTIN: {SUPPLIER_KA}"),
-             TextLine("Bill To: Unit 4, Special Economic Zone, Electronic City"),
-             TextLine("Place of Supply: 29-Karnataka"),
-             TextLine("Supply to SEZ unit under LUT without payment of integrated tax")]
+    lines = [
+        TextLine("Supplier: Sahyadri Tech Solutions Pvt Ltd"),
+        TextLine(f"GSTIN: {SUPPLIER_KA}"),
+        TextLine("Bill To: Unit 4, Special Economic Zone, Electronic City"),
+        TextLine("Place of Supply: 29-Karnataka"),
+        TextLine("Supply to SEZ unit under LUT without payment of integrated tax"),
+    ]
     invoice = InvoiceParser(state_codes).parse(lines).invoice
     assert {"SEZ", "LUT"} <= set(invoice.supply_indicators)
 

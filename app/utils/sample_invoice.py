@@ -173,16 +173,24 @@ def valid_intra_state() -> SampleInvoice:
     return SampleInvoice(
         supplier_name="Sahyadri Tech Solutions Pvt Ltd",
         supplier_address="12, 4th Cross, Indiranagar, Bengaluru 560038",
-        supplier_gstin=SUPPLIER_KA, supplier_state="Karnataka (29)",
-        invoice_number="STS/25-26/0142", invoice_date="15-10-2025", place_of_supply="29-Karnataka",
-        recipient_name="Kaveri Retail Traders", recipient_address="88, MG Road, Mysuru 570001",
+        supplier_gstin=SUPPLIER_KA,
+        supplier_state="Karnataka (29)",
+        invoice_number="STS/25-26/0142",
+        invoice_date="15-10-2025",
+        place_of_supply="29-Karnataka",
+        recipient_name="Kaveri Retail Traders",
+        recipient_address="88, MG Road, Mysuru 570001",
         recipient_gstin=RECIPIENT_KA,
         lines=[
             SampleLine("Laptop 14 inch 16GB RAM", "8471", "2", "Nos", "45,000.00", "90,000.00", "18%"),
             SampleLine("Software development services", "998314", "40", "Hrs", "1,500.00", "60,000.00", "18%"),
         ],
-        summary=[("Taxable Value", "1,50,000.00"), ("CGST @ 9%", "13,500.00"), ("SGST @ 9%", "13,500.00"),
-                 ("Total Invoice Value", "1,77,000.00")],
+        summary=[
+            ("Taxable Value", "1,50,000.00"),
+            ("CGST @ 9%", "13,500.00"),
+            ("SGST @ 9%", "13,500.00"),
+            ("Total Invoice Value", "1,77,000.00"),
+        ],
         amount_in_words="Rupees One Lakh Seventy Seven Thousand Only",
     )
 
@@ -191,16 +199,24 @@ def valid_inter_state() -> SampleInvoice:
     return SampleInvoice(
         supplier_name="Mahalaxmi Office Systems LLP",
         supplier_address="Unit 7, Andheri East, Mumbai 400069",
-        supplier_gstin=SUPPLIER_MH, supplier_state="Maharashtra (27)",
-        invoice_number="MOS/2025/1187", invoice_date="03-11-2025", place_of_supply="24-Gujarat",
-        recipient_name="Vadodara Print Hub", recipient_address="Alkapuri, Vadodara 390007",
+        supplier_gstin=SUPPLIER_MH,
+        supplier_state="Maharashtra (27)",
+        invoice_number="MOS/2025/1187",
+        invoice_date="03-11-2025",
+        place_of_supply="24-Gujarat",
+        recipient_name="Vadodara Print Hub",
+        recipient_address="Alkapuri, Vadodara 390007",
         recipient_gstin=RECIPIENT_GJ,
         lines=[
             SampleLine("Laser printer A4 duplex", "8443", "3", "Nos", "12,500.00", "37,500.00", "18%"),
             SampleLine("SSD 1TB external", "8523", "10", "Nos", "1,850.50", "18,505.00", "18%"),
         ],
-        summary=[("Taxable Value", "56,005.00"), ("IGST @ 18%", "10,080.90"), ("Round Off", "0.10"),
-                 ("Total Invoice Value", "66,086.00")],
+        summary=[
+            ("Taxable Value", "56,005.00"),
+            ("IGST @ 18%", "10,080.90"),
+            ("Round Off", "0.10"),
+            ("Total Invoice Value", "66,086.00"),
+        ],
         amount_in_words="Rupees Sixty Six Thousand Eighty Six Only",
     )
 
@@ -210,16 +226,24 @@ def invalid_invoice() -> SampleInvoice:
     return SampleInvoice(
         supplier_name="Sahyadri Tech Solutions Pvt Ltd",
         supplier_address="12, 4th Cross, Indiranagar, Bengaluru 560038",
-        supplier_gstin=_bad_checksum(SUPPLIER_KA), supplier_state="Karnataka (29)",
-        invoice_number="STS/25-26/0199", invoice_date="20-10-2025", place_of_supply="29-Karnataka",
-        recipient_name="Kaveri Retail Traders", recipient_address="88, MG Road, Mysuru 570001",
+        supplier_gstin=_bad_checksum(SUPPLIER_KA),
+        supplier_state="Karnataka (29)",
+        invoice_number="STS/25-26/0199",
+        invoice_date="20-10-2025",
+        place_of_supply="29-Karnataka",
+        recipient_name="Kaveri Retail Traders",
+        recipient_address="88, MG Road, Mysuru 570001",
         recipient_gstin=RECIPIENT_KA,
         lines=[
             SampleLine("Laptop 14 inch 16GB RAM", "8471", "2", "Nos", "45,000.00", "95,000.00", "12%"),
             SampleLine("IT support services", "998313", "10", "Hrs", "1,200.00", "12,000.00", "18%"),
         ],
-        summary=[("Taxable Value", "1,07,000.00"), ("CGST @ 6%", "6,780.00"), ("SGST @ 6%", "6,700.00"),
-                 ("Total Invoice Value", "1,25,000.00")],
+        summary=[
+            ("Taxable Value", "1,07,000.00"),
+            ("CGST @ 6%", "6,780.00"),
+            ("SGST @ 6%", "6,700.00"),
+            ("Total Invoice Value", "1,25,000.00"),
+        ],
     )
 
 
@@ -227,16 +251,24 @@ def missing_fields_invoice() -> SampleInvoice:
     return SampleInvoice(
         supplier_name="Kaveri Stationery Mart",
         supplier_address="23, Avenue Road, Bengaluru 560002",
-        supplier_gstin=make_gstin("29", "ABMPK6621L"), supplier_state="Karnataka (29)",
-        invoice_number=None, invoice_date="22-10-2025", place_of_supply=None,
-        recipient_name="Walk-in customer", recipient_address="Bengaluru",
+        supplier_gstin=make_gstin("29", "ABMPK6621L"),
+        supplier_state="Karnataka (29)",
+        invoice_number=None,
+        invoice_date="22-10-2025",
+        place_of_supply=None,
+        recipient_name="Walk-in customer",
+        recipient_address="Bengaluru",
         recipient_gstin=None,
         lines=[
             SampleLine("Office chair ergonomic", "9403", "2", "Nos", "6,000.00", "12,000.00", "18%"),
             SampleLine("Desk organiser set", None, "4", "Nos", "500.00", "2,000.00", "18%"),
         ],
-        summary=[("Taxable Value", "14,000.00"), ("CGST @ 9%", "1,260.00"), ("SGST @ 9%", "1,260.00"),
-                 ("Total Invoice Value", "16,520.00")],
+        summary=[
+            ("Taxable Value", "14,000.00"),
+            ("CGST @ 9%", "1,260.00"),
+            ("SGST @ 9%", "1,260.00"),
+            ("Total Invoice Value", "16,520.00"),
+        ],
     )
 
 
@@ -245,9 +277,13 @@ def multi_rate_multipage_invoice() -> SampleInvoice:
     return SampleInvoice(
         supplier_name="Sahyadri Tech Solutions Pvt Ltd",
         supplier_address="12, 4th Cross, Indiranagar, Bengaluru 560038",
-        supplier_gstin=SUPPLIER_KA, supplier_state="Karnataka (29)",
-        invoice_number="STS/25-26/0233", invoice_date="05-11-2025", place_of_supply="29-Karnataka",
-        recipient_name="Kaveri Retail Traders", recipient_address="88, MG Road, Mysuru 570001",
+        supplier_gstin=SUPPLIER_KA,
+        supplier_state="Karnataka (29)",
+        invoice_number="STS/25-26/0233",
+        invoice_date="05-11-2025",
+        place_of_supply="29-Karnataka",
+        recipient_name="Kaveri Retail Traders",
+        recipient_address="88, MG Road, Mysuru 570001",
         recipient_gstin=RECIPIENT_KA,
         lines=[
             SampleLine("Laptop 14 inch 16GB RAM", "8471", "1", "Nos", "50,000.00", "50,000.00", "18%"),
@@ -256,8 +292,14 @@ def multi_rate_multipage_invoice() -> SampleInvoice:
             SampleLine("SSD 1TB external", "8523", "2", "Nos", "3,000.00", "6,000.00", "18%"),
             SampleLine("Cough syrup 100ml", "3004", "50", "Nos", "40.00", "2,000.00", "5%"),
         ],
-        summary=[("Taxable Value", "68,000.00"), ("CGST @ 9%", "5,760.00"), ("CGST @ 2.5%", "100.00"),
-                 ("SGST @ 9%", "5,760.00"), ("SGST @ 2.5%", "100.00"), ("Total Invoice Value", "79,720.00")],
+        summary=[
+            ("Taxable Value", "68,000.00"),
+            ("CGST @ 9%", "5,760.00"),
+            ("CGST @ 2.5%", "100.00"),
+            ("SGST @ 9%", "5,760.00"),
+            ("SGST @ 2.5%", "100.00"),
+            ("Total Invoice Value", "79,720.00"),
+        ],
         rows_per_page=3,
     )
 
@@ -267,16 +309,25 @@ def discount_invoice() -> SampleInvoice:
     return SampleInvoice(
         supplier_name="Mahalaxmi Office Systems LLP",
         supplier_address="Unit 7, Andheri East, Mumbai 400069",
-        supplier_gstin=SUPPLIER_MH, supplier_state="Maharashtra (27)",
-        invoice_number="MOS/2025/1204", invoice_date="10-11-2025", place_of_supply="24-Gujarat",
-        recipient_name="Vadodara Print Hub", recipient_address="Alkapuri, Vadodara 390007",
+        supplier_gstin=SUPPLIER_MH,
+        supplier_state="Maharashtra (27)",
+        invoice_number="MOS/2025/1204",
+        invoice_date="10-11-2025",
+        place_of_supply="24-Gujarat",
+        recipient_name="Vadodara Print Hub",
+        recipient_address="Alkapuri, Vadodara 390007",
         recipient_gstin=RECIPIENT_GJ,
         lines=[
             SampleLine("Laser printer A4 duplex", "8443", "2", "Nos", "12,500.00", "25,000.00", "18%"),
             SampleLine("SSD 1TB external", "8523", "5", "Nos", "2,000.00", "10,000.00", "18%"),
         ],
-        summary=[("Sub Total", "35,000.00"), ("Less: Discount", "1,000.00"), ("Taxable Value", "34,000.00"),
-                 ("IGST @ 18%", "6,120.00"), ("Total Invoice Value", "40,120.00")],
+        summary=[
+            ("Sub Total", "35,000.00"),
+            ("Less: Discount", "1,000.00"),
+            ("Taxable Value", "34,000.00"),
+            ("IGST @ 18%", "6,120.00"),
+            ("Total Invoice Value", "40,120.00"),
+        ],
     )
 
 
@@ -285,9 +336,13 @@ def export_invoice() -> SampleInvoice:
     return SampleInvoice(
         supplier_name="Sahyadri Tech Solutions Pvt Ltd",
         supplier_address="12, 4th Cross, Indiranagar, Bengaluru 560038",
-        supplier_gstin=SUPPLIER_KA, supplier_state="Karnataka (29)",
-        invoice_number="STS/EXP/0007", invoice_date="12-11-2025", place_of_supply="96-Other Country",
-        recipient_name="Northwind Analytics Ltd (Singapore)", recipient_address="1 Raffles Place, Singapore",
+        supplier_gstin=SUPPLIER_KA,
+        supplier_state="Karnataka (29)",
+        invoice_number="STS/EXP/0007",
+        invoice_date="12-11-2025",
+        place_of_supply="96-Other Country",
+        recipient_name="Northwind Analytics Ltd (Singapore)",
+        recipient_address="1 Raffles Place, Singapore",
         recipient_gstin=None,
         lines=[SampleLine("Software development services", "998314", "100", "Hrs", "2,000.00", "2,00,000.00", "0%")],
         summary=[("Taxable Value", "2,00,000.00"), ("IGST @ 0%", "0.00"), ("Total Invoice Value", "2,00,000.00")],

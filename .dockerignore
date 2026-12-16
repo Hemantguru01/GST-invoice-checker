@@ -1,0 +1,37 @@
+# Version control, local tooling and caches
+.git
+.github
+.claude
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+.coverage.*
+coverage.xml
+htmlcov
+
+# Secrets: pass them at run time, never build them into the image
+.env
+.env.*
+**/*.env
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/secrets.*
+**/credentials*.json
+
+# Private runtime data
+data/uploads
+data/*.db
+reports
+
+# Not needed at run time
+tests
+docs
+scripts
+data/sample_invoices

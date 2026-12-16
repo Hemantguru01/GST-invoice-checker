@@ -6,7 +6,9 @@ Run with:  streamlit run frontend/streamlit_app.py
 
 from __future__ import annotations
 
+import html
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -18,7 +20,8 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.utils.money import fmt_inr, parse_amount  # noqa: E402
-from frontend.api_client import DEFAULT_BASE_URL, APIError, GSTApiClient  # noqa: E402
+from frontend.api_client import API_KEY, DEFAULT_BASE_URL, APIError, GSTApiClient  # noqa: E402
+from frontend.safe_text import md_safe, status_card_html  # noqa: E402
 
 st.set_page_config(page_title="GST Invoice Checker", page_icon="🧾", layout="wide")
 
@@ -29,15 +32,26 @@ STATUS_STYLE = {
 }
 CHECK_ICON = {"PASS": "✅", "FAIL": "❌", "MISSING": "⚠️", "WARNING": "⚠️", "MANUAL_REVIEW": "🔍"}
 FIELD_LABELS = [
-    ("supplier_name", "Supplier name"), ("supplier_gstin", "Supplier GSTIN"),
-    ("recipient_name", "Recipient name"), ("recipient_gstin", "Recipient GSTIN"),
-    ("invoice_number", "Invoice number"), ("invoice_number_raw", "Invoice number (as printed)"),
+    ("supplier_name", "Supplier name"),
+    ("supplier_gstin", "Supplier GSTIN"),
+    ("recipient_name", "Recipient name"),
+    ("recipient_gstin", "Recipient GSTIN"),
+    ("invoice_number", "Invoice number"),
+    ("invoice_number_raw", "Invoice number (as printed)"),
     ("invoice_date", "Invoice date"),
     ("place_of_supply", "Place of supply"),
 ]
+REVERSE_CHARGE_TEXT: dict[bool | None, str] = {None: "Not stated", True: "Yes", False: "No"}
 AMOUNT_LABELS = [
-    ("discount", "Discount"), ("taxable_value", "Taxable value"), ("cgst", "CGST"), ("sgst", "SGST"),
-    ("igst", "IGST"), ("round_off", "Round-off"), ("total_invoice_value", "Total invoice value"),
+    ("discount", "Discount"),
+    ("taxable_value", "Taxable value"),
+    ("cgst", "CGST"),
+    ("sgst", "SGST"),
+    ("igst", "IGST"),
+    ("cess", "Cess"),
+    ("tcs", "TCS"),
+    ("round_off", "Round-off"),
+    ("total_invoice_value", "Total invoice value"),
 ]
 
 st.markdown(
@@ -83,8 +97,18 @@ def render_preview(content: bytes, name: str) -> None:
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.header("🧾 GST Invoice Checker")
-    base_url = st.text_input("Backend URL", value=DEFAULT_BASE_URL)
+    # A secured deployment always talks to the configured backend; only local development may change it.
+    url_locked = bool(API_KEY) or os.getenv("ENVIRONMENT", "").lower() == "production"
+    base_url = st.text_input(
+        "Backend URL",
+        value=DEFAULT_BASE_URL,
+        disabled=url_locked,
+        help="Set with API_BASE_URL. It cannot be changed here when an API key is configured or in production.",
+    )
+    if url_locked:
+        base_url = DEFAULT_BASE_URL
     client = get_client(base_url)
+    health: dict[str, Any] | None
     try:
         health = client.health()
         st.success("Backend connected")
@@ -107,7 +131,10 @@ with st.sidebar:
     )
 
 st.title("GST Invoice Checker Agent")
-st.caption("Upload a GST invoice (PDF, PNG or JPG) to extract its details and check GSTINs, HSN/SAC rates and tax calculations.")
+st.caption(
+    "Upload a GST invoice (PDF, PNG or JPG) to extract its details and check GSTINs, "
+    "HSN/SAC rates and tax calculations."
+)
 
 tab_check, tab_history = st.tabs(["Check invoice", "History"])
 
@@ -118,11 +145,8 @@ tab_check, tab_history = st.tabs(["Check invoice", "History"])
 def render_report(report: dict[str, Any], invoice_id: str, key: str = "main") -> None:
     status = report["overall_status"]
     fg, bg, label = STATUS_STYLE.get(status, ("#334155", "#f1f5f9", ""))
-    st.markdown(
-        f'<div class="status-card" style="background:{bg};color:{fg}"><h3>{status}</h3>'
-        f"<p>{label}. {report['overall_explanation']}</p></div>",
-        unsafe_allow_html=True,
-    )
+    # st.html renders no Markdown, and status_card_html escapes the text (which may come from the LLM).
+    st.html(status_card_html(status, label, report["overall_explanation"], fg, bg))
     s = report["summary"]
     standing = s.get("standing_reminders", len(report.get("standing_reminders", [])))
     cols = st.columns(6)
@@ -130,18 +154,28 @@ def render_report(report: dict[str, Any], invoice_id: str, key: str = "main") ->
     cols[1].metric("Passed", s["passed"])
     cols[2].metric("Errors", s["errors"])
     cols[3].metric("Warnings", s["warnings"])
-    cols[4].metric("Review findings", s["manual_review"],
-                   help="Automated checks the rules could not verify. These make the status NEEDS REVIEW.")
-    cols[5].metric("Reminders", standing,
-                   help="Checks a person must always do (GSTIN registration status, e-invoicing, reverse "
-                        "charge, official rates). They apply even when every automated check passes.")
-    st.caption(f"Human verification items in total: **{s.get('manual_verification_total', s['manual_review'] + standing)}** "
-               f"({s['manual_review']} automated finding(s) + {standing} standing reminder(s)).")
+    cols[4].metric(
+        "Review findings",
+        s["manual_review"],
+        help="Automated checks the rules could not verify. These make the status NEEDS REVIEW.",
+    )
+    cols[5].metric(
+        "Reminders",
+        standing,
+        help="Checks a person must always do (GSTIN registration status, e-invoicing, reverse "
+        "charge, official rates). They apply even when every automated check passes.",
+    )
+    st.caption(
+        f"Human verification items in total: **{s.get('manual_verification_total', s['manual_review'] + standing)}** "
+        f"({s['manual_review']} automated finding(s) + {standing} standing reminder(s))."
+    )
     extraction = report.get("extraction", {})
-    st.caption(f"Extraction: **{extraction.get('method_label', extraction.get('method'))}**  ·  "
-               f"Explanations: **{report.get('explanation_mode', 'rule-based')}**")
+    st.caption(
+        f"Extraction: **{extraction.get('method_label', extraction.get('method'))}**  ·  "
+        f"Explanations: **{report.get('explanation_mode', 'rule-based')}**"
+    )
     if report.get("llm_note"):
-        st.caption(f"ℹ️ {report['llm_note']}")
+        st.caption(f"ℹ️ {md_safe(report['llm_note'])}")
 
     issues = [c for c in report["checks"] if c["status"] != "PASS"]
     st.subheader(f"Issues ({len(issues)})")
@@ -149,22 +183,33 @@ def render_report(report: dict[str, Any], invoice_id: str, key: str = "main") ->
         st.success("No issues found by the automated checks.")
     order = {"error": 0, "warning": 1, "info": 2}
     for c in sorted(issues, key=lambda c: order.get(c["severity"], 3)):
-        with st.expander(f"{CHECK_ICON.get(c['status'], '')} **{c['name']}** — {c['status'].replace('_', ' ')}",
-                         expanded=c["severity"] == "error"):
-            st.markdown(f"**Finding:** {c['message']}")
+        with st.expander(
+            f"{CHECK_ICON.get(c['status'], '')} **{c['name']}** — {c['status'].replace('_', ' ')}",
+            expanded=c["severity"] == "error",
+        ):
+            st.markdown(f"**Finding:** {md_safe(c['message'])}")
             if c.get("expected") or c.get("actual"):
-                st.markdown(f"**Expected:** {c.get('expected') or '—'}  ·  **Found:** {c.get('actual') or '—'}")
-            st.markdown(f"**Why it matters:** {c.get('explanation') or '—'}")
-            st.markdown(f"**Suggested correction:** {c.get('suggestion') or '—'}")
+                st.markdown(
+                    f"**Expected:** {md_safe(c.get('expected') or '—')}  ·  "
+                    f"**Found:** {md_safe(c.get('actual') or '—')}"
+                )
+            st.markdown(f"**Why it matters:** {md_safe(c.get('explanation') or '—')}")
+            st.markdown(f"**Suggested correction:** {md_safe(c.get('suggestion') or '—')}")
             if c.get("explanation_source") == "llm":
                 st.caption("Explanation written by the AI assistant from the rule engine's finding.")
 
     st.subheader("All checks")
-    df = pd.DataFrame([
-        {"Status": f"{CHECK_ICON.get(c['status'], '')} {c['status'].replace('_', ' ')}",
-         "Category": c["category"], "Check": c["name"], "Result": c["message"]}
-        for c in report["checks"]
-    ])
+    df = pd.DataFrame(
+        [
+            {
+                "Status": f"{CHECK_ICON.get(c['status'], '')} {c['status'].replace('_', ' ')}",
+                "Category": c["category"],
+                "Check": c["name"],
+                "Result": c["message"],
+            }
+            for c in report["checks"]
+        ]
+    )
     st.dataframe(df, use_container_width=True, hide_index=True)
 
     left, right = st.columns(2)
@@ -178,35 +223,53 @@ def render_report(report: dict[str, Any], invoice_id: str, key: str = "main") ->
         if not findings:
             st.caption("None from the automated checks; the standing reminders below still apply.")
         for item in findings:
-            st.markdown(f"- {item}")
+            st.markdown(f"- {md_safe(item)}")
         st.markdown(f"**Standing verification reminders ({len(reminders)})**")
         for item in reminders:
-            st.markdown(f"- {item}")
+            st.markdown(f"- {md_safe(item)}")
         if report.get("gstin_registration"):
             st.markdown("**GSTIN registration status**")
             for party, status in report["gstin_registration"].items():
-                st.markdown(f"- {party.capitalize()}: {status}")
+                st.markdown(f"- {md_safe(party.capitalize())}: {md_safe(status)}")
     with right:
         st.subheader("Assumptions")
         for item in report["assumptions"]:
-            st.markdown(f"- {item}")
+            st.markdown(f"- {md_safe(item)}")
 
     with st.expander("Agent workflow trace"):
         for step in report.get("agent_trace", []):
-            st.markdown(f"**{step['step']}** — {step['detail']}")
+            st.markdown(f"**{md_safe(step['step'])}** — {md_safe(step['detail'])}")
 
     st.subheader("Download report")
     d1, d2, d3 = st.columns(3)
-    d1.download_button("JSON", json.dumps(report, indent=2, ensure_ascii=False), f"gst-report-{invoice_id}.json",
-                       "application/json", key=f"dl-{key}-json", use_container_width=True)
+    d1.download_button(
+        "JSON",
+        json.dumps(report, indent=2, ensure_ascii=False),
+        f"gst-report-{invoice_id}.json",
+        "application/json",
+        key=f"dl-{key}-json",
+        use_container_width=True,
+    )
     try:
-        d2.download_button("Markdown", client.report_text(invoice_id, "markdown"), f"gst-report-{invoice_id}.md",
-                           "text/markdown", key=f"dl-{key}-md", use_container_width=True)
-        d3.download_button("HTML", client.report_text(invoice_id, "html"), f"gst-report-{invoice_id}.html",
-                           "text/html", key=f"dl-{key}-html", use_container_width=True)
+        d2.download_button(
+            "Markdown",
+            client.report_text(invoice_id, "markdown"),
+            f"gst-report-{invoice_id}.md",
+            "text/markdown",
+            key=f"dl-{key}-md",
+            use_container_width=True,
+        )
+        d3.download_button(
+            "HTML",
+            client.report_text(invoice_id, "html"),
+            f"gst-report-{invoice_id}.html",
+            "text/html",
+            key=f"dl-{key}-html",
+            use_container_width=True,
+        )
     except APIError as exc:
         st.warning(f"Could not prepare Markdown/HTML report: {exc}")
-    st.markdown(f'<p class="disclaimer">{report["disclaimer"]}</p>', unsafe_allow_html=True)
+    st.html(f'<p class="disclaimer">{html.escape(report["disclaimer"])}</p>')
 
 
 def render_extraction(extraction: dict[str, Any]) -> None:
@@ -215,12 +278,14 @@ def render_extraction(extraction: dict[str, Any]) -> None:
     method = extraction.get("method_label") or extraction["method"]
     st.caption(f"Extraction: **{status}** via {method}")
     if extraction.get("ocr_used"):
-        st.warning("Text was recognised by OCR, not read from a digital text layer. OCR can misread "
-                   "characters (e.g. 0/O, 1/I, 5/S); compare key values with the preview.")
+        st.warning(
+            "Text was recognised by OCR, not read from a digital text layer. OCR can misread "
+            "characters (e.g. 0/O, 1/I, 5/S); compare key values with the preview."
+        )
     if extraction.get("error"):
-        st.error(extraction["error"])
+        st.error(md_safe(extraction["error"]))
     for warning in extraction.get("warnings", []):
-        st.warning(warning)
+        st.warning(md_safe(warning))
 
     uncertain = set(extraction.get("uncertain_fields", []))
     rows = []
@@ -228,6 +293,13 @@ def render_extraction(extraction: dict[str, Any]) -> None:
         value = inv.get(key)
         flag = "🔍 verify" if key in uncertain else ("missing" if value in (None, "") else "")
         rows.append({"Field": label, "Value": value if value not in (None, "") else "—", "Note": flag})
+    rows.append(
+        {
+            "Field": "Tax payable on reverse charge",
+            "Value": REVERSE_CHARGE_TEXT[inv.get("reverse_charge")],
+            "Note": "🔍 verify" if "reverse_charge" in uncertain else "",
+        }
+    )
     for key, label in AMOUNT_LABELS:
         value = inv.get(key)
         flag = "🔍 verify" if key in uncertain else ""
@@ -236,13 +308,23 @@ def render_extraction(extraction: dict[str, Any]) -> None:
 
     if inv.get("line_items"):
         st.markdown("**Line items**")
-        st.dataframe(pd.DataFrame([
-            {"Description": li.get("description"), "HSN/SAC": li.get("hsn_sac") or "—",
-             "Qty": li.get("quantity"), "Unit price": inr(li.get("unit_price")),
-             "Taxable value": inr(li.get("taxable_value")),
-             "GST %": f"{li['gst_rate']}%" if li.get("gst_rate") is not None else "—"}
-            for li in inv["line_items"]
-        ]), use_container_width=True, hide_index=True)
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Description": li.get("description"),
+                        "HSN/SAC": li.get("hsn_sac") or "—",
+                        "Qty": li.get("quantity"),
+                        "Unit price": inr(li.get("unit_price")),
+                        "Taxable value": inr(li.get("taxable_value")),
+                        "GST %": f"{li['gst_rate']}%" if li.get("gst_rate") is not None else "—",
+                    }
+                    for li in inv["line_items"]
+                ]
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
     if extraction.get("missing_fields"):
         st.info("Not found on the invoice: " + ", ".join(f.replace("_", " ") for f in extraction["missing_fields"]))
 
@@ -257,18 +339,40 @@ def corrections_form(invoice_id: str, extraction: dict[str, Any]) -> None:
             editable = [(k, lbl) for k, lbl in FIELD_LABELS if k != "invoice_number_raw"]  # audit value: read-only
             for i, (key, label) in enumerate(editable):
                 target = c1 if i % 2 == 0 else c2
-                values[key] = target.text_input(label, value=str(inv.get(key) or ""),
-                                                help="Date format: YYYY-MM-DD" if key == "invoice_date" else None)
+                values[key] = target.text_input(
+                    label,
+                    value=str(inv.get(key) or ""),
+                    help="Date format: YYYY-MM-DD" if key == "invoice_date" else None,
+                )
+            choices = list(REVERSE_CHARGE_TEXT)
+            reverse_charge = st.selectbox(
+                "Tax payable on reverse charge",
+                choices,
+                index=choices.index(inv.get("reverse_charge")),
+                format_func=REVERSE_CHARGE_TEXT.__getitem__,
+                help="As stated on the invoice. Leave 'Not stated' if the invoice does not say.",
+            )
             a_cols = st.columns(3)
             for i, (key, label) in enumerate(AMOUNT_LABELS):
                 values[key] = a_cols[i % 3].text_input(label, value=str(inv.get(key) or ""))
-            items = pd.DataFrame(inv.get("line_items") or [],
-                                 columns=["description", "hsn_sac", "quantity", "unit", "unit_price",
-                                          "discount", "taxable_value", "gst_rate"])
+            items = pd.DataFrame(
+                inv.get("line_items") or [],
+                columns=[
+                    "description",
+                    "hsn_sac",
+                    "quantity",
+                    "unit",
+                    "unit_price",
+                    "discount",
+                    "taxable_value",
+                    "gst_rate",
+                ],
+            )
             edited = st.data_editor(items, num_rows="dynamic", use_container_width=True, key=f"items-{invoice_id}")
             submitted = st.form_submit_button("Re-validate with corrections", type="primary")
         if submitted:
-            payload = {k: (v.strip() or None) for k, v in values.items()}
+            payload: dict[str, Any] = {k: (v.strip() or None) for k, v in values.items()}
+            payload["reverse_charge"] = reverse_charge
             line_items = []
             for row in edited.to_dict(orient="records"):
                 clean = {k: (None if pd.isna(v) or v == "" else str(v)) for k, v in row.items()}
@@ -289,8 +393,11 @@ def corrections_form(invoice_id: str, extraction: dict[str, Any]) -> None:
 # Check tab
 # ---------------------------------------------------------------------------
 with tab_check:
-    uploaded = st.file_uploader("Invoice file", type=["pdf", "png", "jpg", "jpeg"],
-                                help="Maximum 10 MB. Text-based PDFs give the most accurate results.")
+    uploaded = st.file_uploader(
+        "Invoice file",
+        type=["pdf", "png", "jpg", "jpeg"],
+        help="Maximum 10 MB. Text-based PDFs give the most accurate results.",
+    )
     if uploaded is not None and health is not None:
         file_key = f"{uploaded.name}-{uploaded.size}"
         if st.session_state.get("file_key") != file_key:
@@ -300,7 +407,9 @@ with tab_check:
             st.session_state.pop("report", None)
             try:
                 with st.spinner("Uploading and extracting invoice details (OCR may take a few seconds)…"):
-                    result = client.upload(uploaded.name, uploaded.getvalue(), uploaded.type or "application/octet-stream")
+                    result = client.upload(
+                        uploaded.name, uploaded.getvalue(), uploaded.type or "application/octet-stream"
+                    )
                 st.session_state["invoice_id"] = result["invoice_id"]
                 st.session_state["extraction"] = result["extraction"]
             except APIError as exc:
@@ -347,21 +456,29 @@ with tab_history:
         if not history:
             st.info("No invoices processed yet.")
         else:
-            df = pd.DataFrame([
-                {"Uploaded (UTC)": h["uploaded_at"][:19].replace("T", " "), "File": h["original_filename"],
-                 "Extraction": h.get("extraction_status") or "—", "Status": h.get("overall_status") or "not validated",
-                 "Invoice ID": h["invoice_id"]}
-                for h in history
-            ])
+            df = pd.DataFrame(
+                [
+                    {
+                        "Uploaded (UTC)": h["uploaded_at"][:19].replace("T", " "),
+                        "File": h["original_filename"],
+                        "Extraction": h.get("extraction_status") or "—",
+                        "Status": h.get("overall_status") or "not validated",
+                        "Invoice ID": h["invoice_id"],
+                    }
+                    for h in history
+                ]
+            )
             st.dataframe(df, use_container_width=True, hide_index=True)
             validated = [h for h in history if h.get("overall_status")]
             if validated:
                 choice = st.selectbox(
                     "Open a past report",
                     options=[h["invoice_id"] for h in validated],
-                    format_func=lambda i: next(f"{h['original_filename']} — {h['overall_status']} "
-                                               f"({h['uploaded_at'][:16].replace('T', ' ')})"
-                                               for h in validated if h["invoice_id"] == i),
+                    format_func=lambda i: next(
+                        f"{h['original_filename']} — {h['overall_status']} ({h['uploaded_at'][:16].replace('T', ' ')})"
+                        for h in validated
+                        if h["invoice_id"] == i
+                    ),
                 )
                 if choice:
                     try:
@@ -370,12 +487,18 @@ with tab_history:
                         st.error(str(exc))
             st.divider()
             st.subheader("Delete an invoice")
-            st.caption("Removes the uploaded file, extracted data and saved reports. Invoices are also "
-                       "deleted automatically after the configured retention period.")
-            to_delete = st.selectbox("Invoice to delete", options=[h["invoice_id"] for h in history],
-                                     format_func=lambda i: next(f"{h['original_filename']} ({i[:8]})"
-                                                                for h in history if h["invoice_id"] == i),
-                                     key="delete-choice")
+            st.caption(
+                "Removes the uploaded file, extracted data and saved reports. Invoices are also "
+                "deleted automatically after the configured retention period."
+            )
+            to_delete = st.selectbox(
+                "Invoice to delete",
+                options=[h["invoice_id"] for h in history],
+                format_func=lambda i: next(
+                    f"{h['original_filename']} ({i[:8]})" for h in history if h["invoice_id"] == i
+                ),
+                key="delete-choice",
+            )
             confirm = st.checkbox("I understand this cannot be undone", key="delete-confirm")
             if st.button("Delete invoice", disabled=not confirm, key="delete-button"):
                 try:

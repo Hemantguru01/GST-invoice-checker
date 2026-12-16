@@ -1,0 +1,55 @@
+# Tool configuration only: the project is installed from requirements*.txt, not as a package.
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W",  # pycodestyle, pyflakes
+    "I",            # import order
+    "B",            # likely bugs
+    "UP",           # outdated syntax
+    "SIM", "C4",    # simplifications
+    "S",            # security (bandit)
+]
+ignore = [
+    "UP042",  # keep (str, Enum): switching to StrEnum would change what str() returns
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency markers are meant to be called in argument defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query", "fastapi.Body", "fastapi.Path"]
+
+[tool.ruff.lint.per-file-ignores]
+# Asserts, dummy credentials and local test servers; E741/C408 are style points in older tests.
+"tests/**" = ["S101", "S105", "S106", "S310", "E741", "C408"]
+"app/**" = ["S101"]     # asserts only narrow types; no input validation relies on them
+"frontend/**" = ["S101"]
+# Long lines here are prompt and report-template text, where wrapping would change the output.
+"app/agent/prompts.py" = ["E501"]
+"app/services/report_service.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["app", "frontend", "scripts"]
+plugins = ["pydantic.mypy"]
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_unreachable = false
+
+[[tool.mypy.overrides]]
+module = ["rapidocr_onnxruntime.*", "pytesseract.*", "pymupdf.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = true
+source = ["app", "frontend"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+# Baseline: CI fails if coverage drops below this. Raise it as coverage improves.
+fail_under = 90
+precision = 1

@@ -1,0 +1,17 @@
+# Normalise line endings: text files are stored with LF in the repository on every platform.
+* text=auto eol=lf
+
+# Binary files: never convert or diff as text.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
+*.onnx binary
+*.zip binary
+*.gz binary

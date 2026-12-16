@@ -34,14 +34,21 @@ class DocumentText:
 MAX_RENDER_PIXELS = 40_000_000
 
 
-def read_document(content: bytes, kind: str, engine: OCREngine | None, *, dpi: int = 200,
-                  max_pages: int = 10, max_render_pixels: int = MAX_RENDER_PIXELS) -> DocumentText:
+def read_document(
+    content: bytes,
+    kind: str,
+    engine: OCREngine | None,
+    *,
+    dpi: int = 200,
+    max_pages: int = 10,
+    max_render_pixels: int = MAX_RENDER_PIXELS,
+) -> DocumentText:
     if kind == "pdf":
         return _read_pdf(content, engine, dpi, max_pages, max_render_pixels)
     return _read_image(content, engine)
 
 
-def _render_dpi(page: "fitz.Page", dpi: int, max_pixels: int) -> int:
+def _render_dpi(page: fitz.Page, dpi: int, max_pixels: int) -> int:
     """Lower the DPI for oversized pages so one page cannot allocate an enormous bitmap."""
     width_in, height_in = page.rect.width / 72, page.rect.height / 72
     pixels = width_in * dpi * height_in * dpi
@@ -50,8 +57,9 @@ def _render_dpi(page: "fitz.Page", dpi: int, max_pixels: int) -> int:
     return max(36, int(dpi * (max_pixels / pixels) ** 0.5))
 
 
-def _read_pdf(content: bytes, engine: OCREngine | None, dpi: int, max_pages: int,
-              max_render_pixels: int = MAX_RENDER_PIXELS) -> DocumentText:
+def _read_pdf(
+    content: bytes, engine: OCREngine | None, dpi: int, max_pages: int, max_render_pixels: int = MAX_RENDER_PIXELS
+) -> DocumentText:
     try:
         doc = fitz.open(stream=content, filetype="pdf")
     except Exception as exc:  # noqa: BLE001
@@ -65,7 +73,7 @@ def _read_pdf(content: bytes, engine: OCREngine | None, dpi: int, max_pages: int
         methods: set[str] = set()
         used_engine: str | None = None
         ocr_pages: list[int] = []
-        for page_no, page in enumerate(list(doc)[:max_pages], start=1):
+        for page_no, page in enumerate((doc[i] for i in range(min(doc.page_count, max_pages))), start=1):
             words = page.get_text("words")
             segments = [TextSegment(w[4], w[0], w[1], w[2], w[3]) for w in words]
             page_lines = segments_to_lines(segments, column_gap=8.0)
@@ -89,10 +97,11 @@ def _read_pdf(content: bytes, engine: OCREngine | None, dpi: int, max_pages: int
 
 def _read_image(content: bytes, engine: OCREngine | None) -> DocumentText:
     try:
-        image = Image.open(io.BytesIO(content))
-        image.load()
+        opened = Image.open(io.BytesIO(content))
+        opened.load()
     except Exception as exc:  # noqa: BLE001
         raise ExtractionError("The image could not be decoded; it may be corrupted.") from exc
+    image: Image.Image = opened
     if image.mode not in ("RGB", "L"):
         image = image.convert("RGB")
     # Small images OCR poorly; upscale modestly.

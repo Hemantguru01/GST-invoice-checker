@@ -45,10 +45,17 @@ class EmptyOCR:
         return []
 
 
-@pytest.mark.parametrize("raw,expected", [
-    ("1,06,200.00", D("106200.00")), ("₹ 500", D("500")), ("Rs. 1,200/-", D("1200")),
-    ("abc", None), ("", None), (None, None),
-])
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("1,06,200.00", D("106200.00")),
+        ("₹ 500", D("500")),
+        ("Rs. 1,200/-", D("1200")),
+        ("abc", None),
+        ("", None),
+        (None, None),
+    ],
+)
 def test_parse_amount(raw, expected):
     assert parse_amount(raw) == expected
 
@@ -59,11 +66,17 @@ def test_fmt_inr_uses_indian_grouping():
     assert fmt_inr(D("999")) == "₹999.00"
 
 
-@pytest.mark.parametrize("raw,expected", [
-    ("15-10-2025", date(2025, 10, 15)), ("15/10/2025", date(2025, 10, 15)),
-    ("2025-10-15", date(2025, 10, 15)), ("15 Oct 2025", date(2025, 10, 15)),
-    ("31-02-2025", None), ("someday", None),
-])
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("15-10-2025", date(2025, 10, 15)),
+        ("15/10/2025", date(2025, 10, 15)),
+        ("2025-10-15", date(2025, 10, 15)),
+        ("15 Oct 2025", date(2025, 10, 15)),
+        ("31-02-2025", None),
+        ("someday", None),
+    ],
+)
 def test_parse_date(raw, expected):
     assert parse_date(raw) == expected
 
@@ -78,7 +91,11 @@ def test_text_pdf_extraction_intra_state(state_codes):
     assert inv.invoice_date == date(2025, 10, 15)
     assert inv.place_of_supply_code == "29"
     assert (inv.taxable_value, inv.cgst, inv.sgst, inv.total_invoice_value) == (
-        D("150000.00"), D("13500.00"), D("13500.00"), D("177000.00"))
+        D("150000.00"),
+        D("13500.00"),
+        D("13500.00"),
+        D("177000.00"),
+    )
     assert [li.hsn_sac for li in inv.line_items] == ["8471", "998314"]
     assert inv.line_items[1].quantity == D("40") and inv.line_items[1].gst_rate == D("18")
     assert result.field_sources["supplier_gstin"] is FieldSource.PDF_TEXT
@@ -166,8 +183,11 @@ def test_restore_word_spaces():
 def test_segments_grouped_into_lines():
     from app.services.ocr_service import segments_to_lines
 
-    segs = [TextSegment("Total", 0, 100, 40, 110), TextSegment("1,000.00", 200, 101, 260, 111),
-            TextSegment("Next line", 0, 130, 60, 140)]
+    segs = [
+        TextSegment("Total", 0, 100, 40, 110),
+        TextSegment("1,000.00", 200, 101, 260, 111),
+        TextSegment("Next line", 0, 130, 60, 140),
+    ]
     lines = segments_to_lines(segs, column_gap=10)
     assert [l.text for l in lines] == ["Total  1,000.00", "Next line"]
 
@@ -186,12 +206,14 @@ class FakeExtractLLM:
 def test_llm_extraction_only_accepts_grounded_values():
     text = "ACME TRADERS\nBill No. 55/A dated 12.10.2025\nGrand amt 1,180.00"
     invoice = InvoiceData()
-    llm = FakeExtractLLM({
-        "invoice_number": "55/A",           # present in text -> accepted
-        "total_invoice_value": "1,180.00",  # present -> accepted
-        "supplier_gstin": "29ABCDE1234F1Z5",  # NOT present -> rejected (hallucination)
-        "invoice_date": None,
-    })
+    llm = FakeExtractLLM(
+        {
+            "invoice_number": "55/A",  # present in text -> accepted
+            "total_invoice_value": "1,180.00",  # present -> accepted
+            "supplier_gstin": "29ABCDE1234F1Z5",  # NOT present -> rejected (hallucination)
+            "invoice_date": None,
+        }
+    )
     filled, rejected = fill_missing_fields(invoice, text, llm)
     assert set(filled) == {"invoice_number", "total_invoice_value"}
     assert rejected == ["supplier_gstin"]

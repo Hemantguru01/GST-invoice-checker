@@ -10,11 +10,22 @@ D = Decimal
 
 
 def _single_line(**item):
-    base = dict(description="Item", hsn_sac="8471", quantity=D("1"), unit_price=D("1000"),
-                taxable_value=D("1000"), gst_rate=D("18"))
+    base = dict(
+        description="Item",
+        hsn_sac="8471",
+        quantity=D("1"),
+        unit_price=D("1000"),
+        taxable_value=D("1000"),
+        gst_rate=D("18"),
+    )
     base.update(item)
-    return intra_state_invoice(line_items=[LineItem(**base)], taxable_value=D("1000"),
-                               cgst=D("90"), sgst=D("90"), total_invoice_value=D("1180"))
+    return intra_state_invoice(
+        line_items=[LineItem(**base)],
+        taxable_value=D("1000"),
+        cgst=D("90"),
+        sgst=D("90"),
+        total_invoice_value=D("1180"),
+    )
 
 
 def test_reference_metadata_is_versioned(hsn_ref):

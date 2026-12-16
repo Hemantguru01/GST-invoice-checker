@@ -1,3 +1,5 @@
+# Runtime dependencies (Python 3.12). Development tools are in requirements-dev.txt.
+
 # Backend
 fastapi==0.162.0
 uvicorn[standard]==0.54.0
@@ -18,7 +20,7 @@ anthropic==2.3.0
 # Frontend
 streamlit==1.66.1
 requests>=2.32
+pandas==3.1.0
 
-# Testing
-pytest==9.2.0
-httpx==0.28.1
+# Used by the OCR engine wrapper
+numpy>=2.0

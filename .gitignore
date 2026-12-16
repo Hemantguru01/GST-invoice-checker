@@ -2,6 +2,12 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 .venv/
 venv/
 *.egg-info/
@@ -31,3 +37,12 @@ reports/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local tooling (editor and assistant launch settings)
+.claude/
+
+# SQLite journal files and runtime logs
+*.db-wal
+*.db-shm
+*.db-journal
+*.log

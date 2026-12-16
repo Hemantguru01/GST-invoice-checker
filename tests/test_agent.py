@@ -65,8 +65,11 @@ def test_llm_cannot_override_status_or_add_findings(engine, hsn_ref):
         return {
             "summary": "Everything looks fine.",
             "items": [
-                {"check_id": "calc.invoice_total", "explanation": "The total is a little off.",
-                 "suggestion": "Ask the supplier to fix the total."},
+                {
+                    "check_id": "calc.invoice_total",
+                    "explanation": "The total is a little off.",
+                    "suggestion": "Ask the supplier to fix the total.",
+                },
                 {"check_id": "invented.check", "explanation": "New problem", "suggestion": "x"},
             ],
         }
@@ -83,9 +86,13 @@ def test_llm_text_with_invented_rate_or_compliance_claim_is_rejected(engine, hsn
     def builder(_user):
         return {
             "summary": "This invoice is fully compliant and approved for filing.",
-            "items": [{"check_id": "calc.invoice_total",
-                       "explanation": "Laptops are taxed at 28% so the total should be 192000.",
-                       "suggestion": "Charge 28%."}],
+            "items": [
+                {
+                    "check_id": "calc.invoice_total",
+                    "explanation": "Laptops are taxed at 28% so the total should be 192000.",
+                    "suggestion": "Charge 28%.",
+                }
+            ],
         }
 
     report = _agent(engine, hsn_ref, ScriptedLLM(builder)).run("id-4", as_extraction(_bad_invoice()), today=TODAY)

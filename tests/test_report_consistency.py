@@ -29,8 +29,9 @@ class DownLLM:
 
 def _report(engine, hsn_ref, factory, llm=None):
     extraction = ExtractionService(None, None).extract(render_pdf(factory()), "pdf")
-    return InvoiceCheckerAgent(engine, hsn_ref, llm).run("00000000-0000-4000-8000-000000000001", extraction,
-                                                         original_filename="sample.pdf", today=TODAY)
+    return InvoiceCheckerAgent(engine, hsn_ref, llm).run(
+        "00000000-0000-4000-8000-000000000001", extraction, original_filename="sample.pdf", today=TODAY
+    )
 
 
 @pytest.mark.parametrize("factory", [valid_intra_state, invalid_invoice, export_invoice])
@@ -52,8 +53,15 @@ def test_all_formats_agree(engine, hsn_ref, factory):
         assert f"Automated manual-review findings ({s.manual_review})" in text
         assert f"Standing verification reminders ({s.standing_reminders})" in text
 
-    cells = [s.total_checks, s.passed, s.errors, s.warnings, s.manual_review, s.standing_reminders,
-             s.manual_verification_total]
+    cells = [
+        s.total_checks,
+        s.passed,
+        s.errors,
+        s.warnings,
+        s.manual_review,
+        s.standing_reminders,
+        s.manual_verification_total,
+    ]
     assert "| " + " | ".join(str(v) for v in cells) + " |" in md
     assert "".join(f"<td>{v}</td>" for v in cells) in page
 

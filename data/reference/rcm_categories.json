@@ -1,0 +1,33 @@
+{
+  "metadata": {
+    "name": "Reverse-charge (RCM) category reference",
+    "schema_version": 1,
+    "version": "2026.12-empty-v1",
+    "last_reviewed": "2026-12-15",
+    "source": "No categories have been added yet. Each category must be taken from the official CBIC / Gazette notification text and verified before it is added; none has been populated from memory.",
+    "legal_status": "NOT LEGALLY AUTHORITATIVE. The file is empty: reverse charge is taken only from the invoice's own statement and always goes to manual review.",
+    "verification_statuses": {
+      "verified": "Checked against the official notification named in notification_ref (needs notification_ref, an https source_url and verified_on). A verified category without conditions can confirm a stated reverse charge.",
+      "conditional": "Checked against a named notification, but it applies only under conditions (supplier or recipient type, location, option exercised). Always manual review.",
+      "unverified": "Not checked against an official notification. Always manual review."
+    },
+    "matching": "An invoice line matches a category when its HSN/SAC code starts with one of the category's code_prefixes (4, 6 or 8 digits) and the invoice date is inside the category's period. A code shorter than the prefix, or an unknown invoice date, is only a possible match. A match never makes the tool assume reverse charge: on an invoice that does not state reverse charge it only asks for a review.",
+    "entry_fields": {
+      "id": "Stable identifier of the category. Several rows with the same id are periods of one category and must not overlap.",
+      "description": "What the category covers, in the words of the notification.",
+      "supply_type": "goods | services",
+      "code_prefixes": "HSN/SAC codes or headings (4, 6 or 8 digits) the category covers.",
+      "conditions": "Conditions under which the category applies, as listed in the notification. Empty only if there are none.",
+      "effective_from": "First day (inclusive), not before 2017-07-01.",
+      "effective_to": "Last day (inclusive), or null while in force.",
+      "verification_status": "verified | conditional | unverified",
+      "notification_ref": "Official notification reference once verified, otherwise null.",
+      "source_url": "https link to the official notification text.",
+      "verified_by": "Who checked the category.",
+      "verified_on": "Date the category was checked.",
+      "source": "Where the entry came from.",
+      "notes": "Optional notes."
+    }
+  },
+  "categories": []
+}

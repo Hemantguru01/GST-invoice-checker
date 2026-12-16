@@ -1,0 +1,10 @@
+# Everything needed to test, lint and type-check.
+-r requirements.txt
+
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.28.1
+ruff==0.17.7
+mypy==2.4.1
+pandas-stubs==3.1.2.261202
+types-requests==2.33.0.20261030

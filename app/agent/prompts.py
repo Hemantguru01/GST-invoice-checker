@@ -37,8 +37,18 @@ EXPLAIN_SCHEMA = {
 }
 
 EXTRACTION_FIELDS = (
-    "supplier_name", "supplier_gstin", "recipient_name", "recipient_gstin", "invoice_number",
-    "invoice_date", "place_of_supply", "taxable_value", "cgst", "sgst", "igst", "total_invoice_value",
+    "supplier_name",
+    "supplier_gstin",
+    "recipient_name",
+    "recipient_gstin",
+    "invoice_number",
+    "invoice_date",
+    "place_of_supply",
+    "taxable_value",
+    "cgst",
+    "sgst",
+    "igst",
+    "total_invoice_value",
 )
 
 EXTRACT_SYSTEM = """You extract fields from the text of an Indian GST invoice.

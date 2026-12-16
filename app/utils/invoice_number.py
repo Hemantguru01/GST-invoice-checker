@@ -16,7 +16,9 @@ import re
 # Hyphen and dash variants that PDFs and OCR produce for the same printed separator.
 _DASHES = "‐‑‒–—−"
 _SEPARATOR = rf"[/\-{_DASHES}]"
-_AROUND_SEPARATOR = re.compile(rf"\s*({_SEPARATOR})\s*")
+# Applied after whitespace runs are collapsed. (A "\s*sep\s*" pattern takes quadratic time on a long run
+# of spaces, which an API client could send.)
+_AROUND_SEPARATOR = re.compile(rf" ?({_SEPARATOR}) ?")
 _RULE46_CHARS = re.compile(r"^[A-Z0-9/\-]+$")
 RULE46_MAX_LENGTH = 16
 
@@ -24,8 +26,8 @@ RULE46_MAX_LENGTH = 16
 def normalize_invoice_number(raw: str | None) -> str | None:
     if raw is None:
         return None
-    value = _AROUND_SEPARATOR.sub(r"\1", raw.strip())
-    value = re.sub(r"\s+", " ", value)
+    value = re.sub(r"\s+", " ", raw.strip())
+    value = _AROUND_SEPARATOR.sub(r"\1", value)
     return value or None
 
 
