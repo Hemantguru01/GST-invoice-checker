@@ -123,7 +123,7 @@ sequenceDiagram
 ## Folder structure
 
 ```
-gst-invoice-checker-agent/
+GST-invoice-checker/
 ├── app/
 │   ├── main.py                 # FastAPI app factory + error handlers
 │   ├── api/                    # routes.py (endpoints), dependencies.py (service wiring)
@@ -484,7 +484,7 @@ Everything else, including OCR, all validations, reports and the dashboard, runs
 
 Copyright (C) 2026 Hemant Guru N
 
-This project is released under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. The full text is in the [`LICENSE`](LICENSE) file, which is the unmodified text published at <https://www.gnu.org/licenses/agpl-3.0.txt>. The source code is in this repository: <https://github.com/Hemantguru01/gst-invoice-checker-agent>. The Docker image carries the licence text at `/app/LICENSE` and an `org.opencontainers.image.source` label pointing to the same repository.
+This project is released under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. The full text is in the [`LICENSE`](LICENSE) file, which is the unmodified text published at <https://www.gnu.org/licenses/agpl-3.0.txt>. The source code is in this repository: <https://github.com/Hemantguru01/GST-invoice-checker>. The Docker image carries the licence text at `/app/LICENSE` and an `org.opencontainers.image.source` label pointing to the same repository.
 
 **Why AGPL-3.0: PyMuPDF.** The application uses **PyMuPDF** (`pymupdf` 2.0) for text extraction and page rendering for OCR (`app/services/document_reader.py`), upload validation (`app/services/file_service.py`), the **dashboard's PDF preview** (`frontend/streamlit_app.py`), the sample-invoice generator and some tests. PyMuPDF's package metadata describes it as *"Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License"*, and its documentation says it is available under the open-source AGPL or under a commercial licence from Artifex. This project uses PyMuPDF under the AGPL-3.0 option.
 

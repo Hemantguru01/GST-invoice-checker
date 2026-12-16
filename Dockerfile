@@ -11,7 +11,7 @@ RUN python -m venv /opt/venv && /opt/venv/bin/pip install -r requirements.txt -c
 # --- runtime ------------------------------------------------------------------------------------
 FROM python:3.12-slim-bookworm
 # Source repository (the remote of this project). The image also carries the AGPL-3.0 text in /app/LICENSE.
-LABEL org.opencontainers.image.source="https://github.com/Hemantguru01/gst-invoice-checker-agent"
+LABEL org.opencontainers.image.source="https://github.com/Hemantguru01/GST-invoice-checker"
 # Shared libraries OpenCV (used by the OCR engine) loads at import time.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libsm6 libxext6 \
